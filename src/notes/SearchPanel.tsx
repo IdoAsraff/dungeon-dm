@@ -75,7 +75,7 @@ export function SearchPanel() {
               <div
                 className="search-result-title"
                 dir="auto"
-                onClick={(e) => (r.matches.length ? setCollapsed((c) => new Set(c.has(r.key) ? [...c].filter((k) => k !== r.key) : [...c, r.key])) : openResult(r, -1, e.metaKey))}
+                onClick={(e) => (r.matches.length ? setCollapsed((c) => new Set(c.has(r.key) ? [...c].filter((k) => k !== r.key) : [...c, r.key])) : openResult(r, -1, e.metaKey || e.ctrlKey))}
               >
                 <span className={`tree-caret ${isCollapsed ? "" : "open"}`}>{r.matches.length ? "›" : ""}</span>
                 <span className="grow">

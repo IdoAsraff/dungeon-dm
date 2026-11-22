@@ -19,6 +19,7 @@ npm test               # vitest unit tests (src/**/*.test.ts)
 npm run typecheck      # tsc
 npm run test:rust      # backend tests (cargo; needs the sandbox off)
 npm run app:build      # builds src-tauri/target/release/bundle/macos/Dungeon DM.app (sandbox off)
+npm run app:build:windows  # Windows installer (.exe) via cargo-xwin; tools from scripts/setup-windows-build.sh (sandbox off)
 node tools/e2e/fixture.mjs && node tools/e2e/smoke.mjs   # browser smoke test (see docs/testing.md)
 ```
 
@@ -68,8 +69,13 @@ Rust is installed in `~/.cargo`; the npm scripts add it to PATH themselves.
 ## Sandbox notes (Claude Code)
 
 - Needs `dangerouslyDisableSandbox: true`: git commands that write `.git/`, `cargo`
-  (`test:rust`, `app:build`), the Vite dev server and Chrome for e2e, and
+  (`test:rust`, `app:build`, `app:build:windows`), the Vite dev server and Chrome for e2e, and
   `scripts/build-rules-data.mjs` (uses `sips`).
 - `npm install` needs network access to `registry.npmjs.org`.
 - `open` (launching the app) is blocked in the sandbox; ask the user to run it.
+- Windows build: Homebrew on this Mac belongs to another account, so the cross-build tools
+  (Zig's `rc` as llvm-rc, a makensis bottle with an `NSISDIR` wrapper, rustup's lld/llvm-ar)
+  live in `~/.cache/winbuild`; see `scripts/setup-windows-build.sh`. It can't be run here, so
+  Windows-only behaviour is untested: keep code platform-neutral (paths via the backend,
+  `metaKey || ctrlKey` for shortcuts).
 - Vite's file watcher may miss edits made inside the sandbox: restart Vite if the page is stale.

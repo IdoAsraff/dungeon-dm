@@ -23,6 +23,28 @@ npm run app:dev      # run in development mode (hot reload)
 npm run app:build    # build "src-tauri/target/release/bundle/macos/Dungeon DM.app"
 ```
 
+### Windows version
+
+The Windows installer is cross-built on the Mac (Apple Silicon), with no Windows machine
+needed. One-time setup (downloads about 1 GB of tools into `~/.cache/winbuild`, nothing
+system-wide):
+
+```sh
+sh scripts/setup-windows-build.sh
+npm run app:build:windows   # → src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Dungeon DM_<version>_x64-setup.exe
+```
+
+Send that one `…-setup.exe` file. It installs for the current Windows user (no admin
+rights needed), with a Start-menu entry and an uninstaller. Things to know:
+
+- The installer isn't code-signed, so Windows SmartScreen says "Windows protected your PC".
+  Click **More info → Run anyway**.
+- It needs Microsoft Edge WebView2, which Windows 10 and 11 already include. If it's missing,
+  the installer downloads it (needs internet).
+- Keyboard shortcuts shown as ⌘ use **Ctrl** on Windows.
+- Tauri calls cross-compiling "experimental". The app is the same code, but test on a real
+  Windows PC before relying on it at the table.
+
 Tests:
 
 ```sh
@@ -292,6 +314,7 @@ The first room is already revealed to the players.
 | `src/rules/*` | 5e stat blocks: format, SRD data, stat block notes, paste parser, views |
 | `src/combat/*` | Combat tab: list, inspector, cheat sheet, autocompletes |
 | `scripts/build-rules-data.mjs` | Regenerates `src/rules/data` and `public/rules-icons` from the open sources |
+| `scripts/setup-windows-build.sh` | Installs the tools for `npm run app:build:windows` (cross-building the Windows installer) into `~/.cache/winbuild` |
 | `tools/e2e/` | Browser test harness: the real UI with a mocked backend, driven by scripts |
 
 Developer documentation (architecture, recipes for common changes, testing) is in

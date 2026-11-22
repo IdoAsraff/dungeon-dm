@@ -12,6 +12,7 @@
     "tauri": "tauri",
     "app:dev": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri dev",
     "app:build": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri build --bundles app",
+    "app:build:windows": "PATH=\"$HOME/.cache/winbuild/bin:$HOME/.cargo/bin:$PATH\" XWIN_CACHE_DIR=\"$HOME/.cache/winbuild/xwin\" tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis",
     "test:rust": "cd src-tauri && PATH=\"$HOME/.cargo/bin:$PATH\" cargo test"
   },
   "dependencies": {
