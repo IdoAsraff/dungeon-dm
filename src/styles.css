@@ -201,6 +201,9 @@ input[type="checkbox"] {
   flex-direction: column;
   gap: 4px;
 }
+.recent-list li {
+  position: relative;
+}
 .recent-list button {
   width: 100%;
   text-align: left;
@@ -210,6 +213,33 @@ input[type="checkbox"] {
 }
 .recent-name {
   font-weight: 600;
+}
+.recent-list li > button:first-child {
+  padding-right: 40px;
+}
+.recent-list .recent-remove {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  opacity: 0;
+}
+.recent-list li:hover .recent-remove,
+.recent-list .recent-remove:focus-visible {
+  opacity: 1;
+}
+.recent-list .recent-remove:hover {
+  color: var(--text, #fff);
+  background: rgba(255, 255, 255, 0.08);
 }
 .recent-path {
   font-size: 11px;

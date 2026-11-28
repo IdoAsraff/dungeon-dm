@@ -56,7 +56,7 @@ npm run typecheck
 ## Using it
 
 1. **Pick a dungeon.** On start the DM window asks for a dungeon: open a dungeon folder,
-   pick a recent one, or create a new one. The player window opens alongside it.
+   pick a recent one (its **×** removes it from the list; the folder stays), or create a new one. The player window opens alongside it.
 2. **Levels.** The levels dropdown in the toolbar switches levels, adds one (name, grid
    size, feet per square, description, DM/player background images), edits the current
    one, or deletes one (🗑). **Level doc** opens the level's document in Notes.

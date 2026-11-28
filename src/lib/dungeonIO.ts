@@ -23,6 +23,14 @@ async function migrateBackground(dir: string, legacy: string | null) {
 
 const MAX_RECENT = 8;
 
+/** Removes a folder from the start screen's recent list (the folder itself is untouched); returns the new list. */
+export async function forgetRecent(dir: string): Promise<string[]> {
+  const s = await backend.getSettings();
+  const recent = s.recentDungeons.filter((d) => d !== dir);
+  await backend.updateSettings({ recentDungeons: recent });
+  return recent;
+}
+
 async function rememberRecent(dir: string) {
   try {
     const s = await backend.getSettings();

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { backend } from "../lib/backend";
-import { createDungeon, openDungeon } from "../lib/dungeonIO";
+import { createDungeon, forgetRecent, openDungeon } from "../lib/dungeonIO";
 import { useUi } from "../store/ui";
 
 function slugify(name: string) {
@@ -88,6 +88,15 @@ export function StartScreen() {
                   <button disabled={busy} onClick={() => doOpen(d)} title={d}>
                     <span className="recent-name">{d.split(/[\\/]/).pop()}</span>
                     <span className="recent-path">{d}</span>
+                  </button>
+                  <button
+                    className="recent-remove"
+                    disabled={busy}
+                    title="Remove from this list (the folder isn't deleted)"
+                    aria-label={`Remove ${d} from the recent list`}
+                    onClick={() => run(async () => setRecent(await forgetRecent(d)))}
+                  >
+                    ×
                   </button>
                 </li>
               ))}
