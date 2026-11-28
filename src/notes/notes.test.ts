@@ -3,7 +3,7 @@ import { EditorState } from "@codemirror/state";
 import type { Dungeon, Level } from "../types";
 import { findMatches, globalSearch, normalizeForSearch } from "./search";
 import { composeLevelDoc, fieldTexts, layoutField, levelDocExtensions, setLayout } from "./levelDoc";
-import { buildIndex, levelDocNames, levelHeadingTarget, relabelLinks } from "./links";
+import { buildIndex, levelDocNames, levelHeadingTarget, relabelLinks, roomLinkCompletions } from "./links";
 import { minimalChange } from "./editors";
 
 const level: Level = {
@@ -127,5 +127,24 @@ describe("minimalChange", () => {
     expect(minimalChange("abcdef", "abXdef")).toEqual({ from: 2, to: 3, insert: "X" });
     expect(minimalChange("same", "same")).toBeNull();
     expect(minimalChange("", "new")).toEqual({ from: 0, to: 0, insert: "new" });
+  });
+});
+
+describe("room link completions", () => {
+  it("offers every room by title and label, inserting Level#label|title", () => {
+    const idx = buildIndex([], dungeon);
+    const rooms = roomLinkCompletions(dungeon, idx, "L1");
+    const grove = rooms.find((r) => r.displayLabel === "הגן המרכזי")!;
+    expect(grove.label).toContain("42");
+    expect(grove.insert).toBe("Grove Level#42|הגן המרכזי");
+    expect(grove.boost).toBeGreaterThan(0);
+    // An untitled room is inserted without an alias and shown with its level.
+    const untitled = rooms.find((r) => r.insert === "Grove Level#43")!;
+    expect(untitled.displayLabel).toBe("Grove Level · 43");
+  });
+
+  it("lists rooms of other levels after the current one", () => {
+    const idx = buildIndex([], dungeon);
+    expect(roomLinkCompletions(dungeon, idx, "other").every((r) => r.boost < 0)).toBe(true);
   });
 });

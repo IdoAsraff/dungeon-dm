@@ -5,6 +5,7 @@
 import { LinkIndex, formatWikiLink, parseWikiLinks, rewriteLinks, safeFileName, baseName, type LinkTarget } from "../lib/wikiLinks";
 import { roomTitle, type Dungeon, type Level } from "../types";
 import { useDoc } from "../store/doc";
+import { useUi } from "../store/ui";
 import { LEVELS_FOLDER, dirOf, docKey, movePath, setNoteContent, useNotes, type DocRef } from "./store";
 import { dungeonTexts, sortedRooms, type FieldRef } from "./sources";
 import { srdDocTitle, srdLinkTargets } from "../rules/srd";
@@ -62,10 +63,37 @@ export function docTitle(ref: DocRef): string {
 
 export function linkCompletions() {
   const idx = linkIndex();
-  return idx.targets.map((t) => {
+  const notes = idx.targets.map((t) => {
     const folder = dirOf(t.path);
     return { label: idx.linkTextFor(t), detail: folder || undefined };
   });
+  return [...notes, ...roomLinkCompletions(useDoc.getState().dungeon, idx, useUi.getState().currentLevelId)];
+}
+
+/**
+ * Every room as a `[[` completion, matched by its title or label ("פונדק", "2-17C") and
+ * inserted as `Level#label|title`. Rooms of `currentLevelId` are listed first.
+ */
+export function roomLinkCompletions(dungeon: Dungeon | null, idx: LinkIndex, currentLevelId: string | null) {
+  const names = levelDocNames(dungeon);
+  const out: { label: string; displayLabel: string; detail: string; insert: string; boost: number }[] = [];
+  for (const level of dungeon?.levels ?? []) {
+    const target = idx.targets.find((t) => t.id === `level:${level.id}`);
+    if (!target) continue;
+    const levelLink = idx.linkTextFor(target);
+    for (const room of sortedRooms(level)) {
+      const title = room.title.trim();
+      const link = `${levelLink}#${room.label}`;
+      out.push({
+        label: `${title || names.get(level.id)} ${room.label}`,
+        displayLabel: title || `${names.get(level.id)} · ${room.label}`,
+        detail: `${room.label} · ${names.get(level.id)}`,
+        insert: title ? `${link}|${title}` : link,
+        boost: level.id === currentLevelId ? 2 : -2,
+      });
+    }
+  }
+  return out;
 }
 
 function noteHeadings(text: string): string[] {

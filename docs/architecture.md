@@ -34,6 +34,7 @@ user's side; its *Code layout* table lists what lives in each folder.
 | `useSession` | `src/store/session.ts` | Live play state: player focus/level, blackout, rotation, compass, brightness, the combat list/round/turn. Also `handout` and `viewCommand`, which are not saved. **Not undoable.** | `dungeon.json` → `session` (only the fields in `persistedSession`) |
 | `useUi` | `src/store/ui.ts` | DM-window UI: open dungeon dir, current level, selection, drawing mode, dialogs, toast, the player viewport. | Not saved |
 | `useNotes` | `src/notes/store.ts` | Notes files (in memory), tabs, folds, peek, search, and `mainView` (`dungeon`/`notes`/`music`/`combat`). | Notes: `notes/*.md` (each saved on its own timer). Tabs/folds: `.dungeon-dm/workspace.json` |
+| (none) | `src/lib/uiZoom.ts` | ⌘+/⌘−/⌘0 zoom of the DM window's webview (`setZoom`; the player window keeps plain +/− for its map). | DM window `localStorage` (`dm-ui-zoom`) |
 | `usePrefs` | `src/lib/prefs.ts` | App-wide settings: sound effects, music transition, "General" playlists, the Spotify login. | Rust `Settings` (the app's config dir on this Mac, not the dungeon) |
 | `useMusic` | `src/spotify/music.ts` | Spotify library, open playlist, search, playback state, resume positions. | Not saved (resume points last while the app is open) |
 | `useCombatUi` | `src/combat/store.ts` | Combat tab inspector target, cheat sheet open. | localStorage |

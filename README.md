@@ -139,7 +139,8 @@ Switch with the **🗺 Dungeon / 📝 Notes** buttons (or <kbd>⌘1</kbd> / <kbd
   (links in it still work); its **✎** button shows the text for editing, and it turns back
   into a table when the cursor leaves.
 - **Links.** Type `[[` to link another note (`[[Note]]`, `[[Note#Heading]]`,
-  `[[Note|shown text]]`). Clicking a link opens it, ⌘-click opens it in a new tab, and a
+  `[[Note|shown text]]`) or a room: rooms are suggested by title or label, the current level's
+  first (`[[פונדק` → `[[Level#T1|פונדק השבלול המשולש]]`). Clicking a link opens it, ⌘-click opens it in a new tab, and a
   link to a note that doesn't exist yet creates it. Holding the mouse over a link shows a
   preview of what it links to (an SRD item, spell or monster, or your note, shown the same way); it goes
   away when the mouse moves off the link. `[[Level name#42]]` links to room 42, `[[Level name#2-17C]]` to room 2-17C.
@@ -165,6 +166,7 @@ Switch with the **🗺 Dungeon / 📝 Notes** buttons (or <kbd>⌘1</kbd> / <kbd
 | --- | --- |
 | <kbd>⌘1</kbd> / <kbd>⌘2</kbd> / <kbd>⌘3</kbd> / <kbd>⌘4</kbd> | Dungeon / Notes / Music / Combat |
 | <kbd>⌘J</kbd> / <kbd>⌘⇧J</kbd> | Next / previous turn (works everywhere) |
+| <kbd>⌘+</kbd> / <kbd>⌘−</kbd> / <kbd>⌘0</kbd> | Bigger / smaller / normal text and UI in the DM window (remembered) |
 | <kbd>⌘O</kbd> | Open a note or level document by name |
 | <kbd>⌘⇧F</kbd> | Search everything |
 | <kbd>⌘F</kbd> | Search in the open note |

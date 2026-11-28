@@ -93,7 +93,7 @@ export const imagePaste = EditorView.domEventHandlers({
   },
 });
 
-/** `[[` completes note names, `[[Note#` completes its headings. */
+/** `[[` completes note names and rooms (by title or label), `[[Note#` completes its headings. */
 export function wikiLinkCompletion(context: CompletionContext): CompletionResult | null {
   const before = context.matchBefore(/!?\[\[[^[\]\n]*$/);
   if (!before) return null;
@@ -128,7 +128,10 @@ export function wikiLinkCompletion(context: CompletionContext): CompletionResult
   }));
   return {
     from: before.from + start,
-    options: [...ctx.linkCompletions().map((c) => ({ label: c.label, detail: c.detail, apply: c.label + close })), ...playlists],
+    options: [
+      ...ctx.linkCompletions().map((c) => ({ label: c.label, displayLabel: c.displayLabel, detail: c.detail, boost: c.boost, apply: (c.insert ?? c.label) + close })),
+      ...playlists,
+    ],
     validFor: /^[^[\]\n#|]*$/,
   };
 }

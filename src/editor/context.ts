@@ -16,6 +16,12 @@ export interface LinkCompletion {
   label: string;
   /** Shown next to the label (e.g. folder). */
   detail?: string;
+  /** Shown instead of `label` (which is then only what typing matches against). */
+  displayLabel?: string;
+  /** Inserted instead of `label` (e.g. `Level#2-17C|Throne room`). */
+  insert?: string;
+  /** Sort hint, -99…99 (rooms of the current level come first). */
+  boost?: number;
 }
 
 export interface PlaylistCompletion {
