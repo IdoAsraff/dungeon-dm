@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTable, splitRow } from "./tables";
+import { parseTable, splitRow, tableDir } from "./tables";
 
 describe("markdown tables", () => {
   it("splits rows, keeping pipes in links, code and escapes", () => {
@@ -24,5 +24,17 @@ describe("markdown tables", () => {
   it("rejects text without a delimiter row", () => {
     expect(parseTable("| a | b |\n| c | d |")).toBeNull();
     expect(parseTable("| a |")).toBeNull();
+  });
+});
+
+describe("table direction", () => {
+  const dir = (text: string) => tableDir(parseTable(text)!);
+  it("is right-to-left when most cells start in Hebrew, even with long English names", () => {
+    expect(dir("| פריט | מחיר |\n| --- | --- |\n| מגילת לחש: Find Familiar (Spell scroll, 1st level) | 75 זהב |")).toBe("rtl");
+    expect(dir("| d10 | מפגש |\n| --- | --- |\n| 1 | גובלינים |")).toBe("rtl");
+  });
+  it("is left-to-right for English tables and reads links by their shown text", () => {
+    expect(dir("| d6 | Encounter |\n| --- | --- |\n| 1 | Goblins (גובלינים) |")).toBe("ltr");
+    expect(dir("| Room | Note |\n| --- | --- |\n| [[שכבה 1#3|Room 3]] | Bats |")).toBe("ltr");
   });
 });

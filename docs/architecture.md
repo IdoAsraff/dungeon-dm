@@ -122,8 +122,10 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 - **Every markdown text box** in the app (room texts, door/object descriptions, notes) is
   CodeMirror 6 with the same setup (`src/editor/setup.ts`). Live preview decorations are in
   `livePreview.ts`, tables in `tables.ts` (a block widget replaces the table's lines, so it
-  must be a state field, not a view plugin; it shows the raw text while the cursor is in
-  it), heading folding in `folding.ts`, and paste/format commands and `[[`
+  must be a state field, not a view plugin; the widget is an atomic range, so only its ✎
+  button puts the cursor inside, which shows the raw text until the cursor leaves). Hovering
+  any `[data-target]` link in an editor shows `src/notes/LinkPreview.tsx` (one listener on the
+  document, mounted in `DmApp`), heading folding in `folding.ts`, and paste/format commands and `[[`
   autocomplete in `commands.ts`.
 - An editor learns how to resolve links and images and what clicks do through the
   `EditorContext` facet (`src/editor/context.ts`). The implementations are in
@@ -145,8 +147,11 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 
 ## Rules, stat blocks and combat
 
-- `src/rules/data/*.json` is **generated** by `scripts/build-rules-data.mjs` from local
-  checkouts of 5e-bits/5e-database and crobi/dnd5e-quickref. Don't edit it by hand.
+- `src/rules/data/*.json` is **generated** by `scripts/build-rules-data.mjs` (monsters,
+  conditions, quick reference) and `scripts/build-srd-items.mjs` (`items.json`, `spells.json`)
+  from local checkouts of 5e-bits/5e-database and crobi/dnd5e-quickref. Don't edit it by hand.
+  Items live under `SRD/Items/...`, one folder deeper than monsters, so a bare `[[Mule]]` stays
+  the monster.
   `src/rules/srd.ts` exposes it.
 - A **stat block** is a note containing a ```` ```statblock ```` YAML block (the Obsidian
   Fantasy Statblocks format): `src/rules/statblock.ts` (types, YAML in/out, helpers),

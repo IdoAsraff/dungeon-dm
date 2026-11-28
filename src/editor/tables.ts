@@ -1,8 +1,8 @@
 /**
- * Markdown tables (GFM pipe tables) are shown as real tables unless the cursor
- * is inside one, where the raw text is shown for editing (like the rest of the
- * live preview). Clicking a rendered table puts the cursor in it; clicking a
- * link in a cell follows the link.
+ * Markdown tables (GFM pipe tables) are shown as real tables. The rendered table
+ * is atomic: the cursor skips over it, and clicking it only follows links. Its
+ * ✎ button puts the cursor inside, where the raw text is shown for editing until
+ * the cursor leaves the table.
  *
  * Replacing whole lines with a block widget must come from a state field, not a
  * view plugin, so this lives next to `livePreview` rather than inside it.
@@ -132,12 +132,8 @@ class TableWidget extends WidgetType {
   toDOM(view: EditorView) {
     const wrap = document.createElement("div");
     wrap.className = "cm-table-widget";
-    wrap.title = "Click to edit the table";
     const table = document.createElement("table");
-    // Right-to-left when the cells hold more Hebrew (or Arabic) letters than Latin ones ("d10 | מפגש" is a Hebrew table).
-    const rtl = (this.text.match(/[\u0590-\u08ff]/g) ?? []).length;
-    const ltr = (this.text.replace(/\[\[[^\]]*\]\]/g, "").match(/[A-Za-z]/g) ?? []).length;
-    table.dir = rtl > ltr ? "rtl" : "ltr";
+    table.dir = tableDir(this.table);
     wrap.dir = table.dir; // so a Hebrew table sits on the right
     const row = (cells: string[], tag: "th" | "td") => {
       const tr = document.createElement("tr");
@@ -163,6 +159,15 @@ class TableWidget extends WidgetType {
       if (e.button !== 0) return;
       e.preventDefault();
       const ctx = getContext(view.state);
+      if ((e.target as HTMLElement).closest(".cm-table-edit")) {
+        // Inside the first data row's last cell (before a closing pipe), so typing edits the table.
+        const first = view.state.doc.lineAt(view.posAtDOM(wrap));
+        const target = view.state.doc.line(Math.min(first.number + 2, view.state.doc.lines));
+        const end = target.text.replace(/\s*\|?\s*$/, "").length;
+        view.focus();
+        view.dispatch({ selection: { anchor: target.from + end } });
+        return;
+      }
       const link = (e.target as HTMLElement).closest<HTMLElement>("[data-target],[data-href]");
       if (link?.dataset.target !== undefined) {
         ctx.openWikiLink(link.dataset.target, link.dataset.heading || null, { newTab: e.metaKey || e.ctrlKey });
@@ -170,19 +175,13 @@ class TableWidget extends WidgetType {
       }
       if (link?.dataset.href !== undefined) {
         ctx.openUrl(link.dataset.href);
-        return;
       }
-      // Put the cursor on the clicked row's line.
-      const pos = view.posAtDOM(wrap);
-      const tr = (e.target as HTMLElement).closest("tr");
-      const rowIndex = tr ? [...table.querySelectorAll("tr")].indexOf(tr) : 0;
-      const line = view.state.doc.lineAt(pos).number + (rowIndex > 0 ? rowIndex + 1 : 0);
-      const target = view.state.doc.line(Math.min(line, view.state.doc.lines));
-      // Inside the row's last cell (before a closing pipe), so typing edits the table.
-      const end = target.text.replace(/\s*\|?\s*$/, "").length;
-      view.focus();
-      view.dispatch({ selection: { anchor: target.from + end } });
     });
+    const edit = document.createElement("button");
+    edit.className = "cm-table-edit";
+    edit.textContent = "✎";
+    edit.title = "Edit the table's text";
+    wrap.append(edit);
     return wrap;
   }
   ignoreEvent() {
@@ -211,8 +210,9 @@ function buildTables(state: EditorState): DecorationSet {
       if (ref.name !== "Table") return;
       const from = doc.lineAt(ref.from).from;
       const to = doc.lineAt(ref.to).to;
-      // The cursor right before or after the table (the line ends next to it) counts as inside, so arrow keys can reach it.
-      const touched = focused && state.selection.ranges.some((r) => r.from <= to + 1 && r.to >= from - 1);
+      // Only a cursor strictly inside shows the raw text; the rendered table is atomic, so only ✎ (or a search
+      // jump) can put it there.
+      const touched = focused && state.selection.ranges.some((r) => r.to > from && r.from < to);
       if (touched) return false;
       const text = doc.sliceString(from, to);
       const table = parseTable(text);
@@ -233,8 +233,24 @@ const tablesField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+/**
+ * Right-to-left when more cells start with a Hebrew (or Arabic) letter than with a Latin one, the way
+ * `dir="auto"` reads each cell: "d10 | מפגש" and "מגילת לחש: Web (Spell scroll) | 150 זהב" are Hebrew tables.
+ */
+export function tableDir(t: ParsedTable): "rtl" | "ltr" {
+  let rtl = 0;
+  let ltr = 0;
+  for (const cell of [t.header, ...t.rows].flat()) {
+    const text = cell.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1"); // a link reads as its shown text
+    const m = /[A-Za-z\u00c0-\u024f]|[\u0590-\u08ff]/.exec(text);
+    if (m) (/[A-Za-z\u00c0-\u024f]/.test(m[0]) ? ltr++ : rtl++);
+  }
+  return rtl > ltr ? "rtl" : "ltr";
+}
+
 export const tablePreview: Extension = [
   focusField,
   tablesField,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocus.of(focusing)),
+  EditorView.atomicRanges.of((view) => view.state.field(tablesField)),
 ];

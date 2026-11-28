@@ -135,11 +135,14 @@ Switch with the **🗺 Dungeon / 📝 Notes** buttons (or <kbd>⌘1</kbd> / <kbd
   (`> [!warning] Title`), tables, code, tags (`#npc`) and images. Each line follows its own
   direction, so Hebrew is right-to-left. Click the chevron next to a heading to fold
   everything under it; folds are remembered. Tables (`| d10 | Encounter |` …) show as real
-  tables; click one to edit its text, and it turns back into a table when the cursor
-  leaves (Hebrew tables run right-to-left).
+  tables (right-to-left when most cells start in Hebrew). Clicking a table doesn't edit it
+  (links in it still work); its **✎** button shows the text for editing, and it turns back
+  into a table when the cursor leaves.
 - **Links.** Type `[[` to link another note (`[[Note]]`, `[[Note#Heading]]`,
   `[[Note|shown text]]`). Clicking a link opens it, ⌘-click opens it in a new tab, and a
-  link to a note that doesn't exist yet creates it. `[[Level name#42]]` links to room 42, `[[Level name#2-17C]]` to room 2-17C.
+  link to a note that doesn't exist yet creates it. Holding the mouse over a link shows a
+  preview of what it links to (an SRD item, spell or monster, or your note, shown the same way); it goes
+  away when the mouse moves off the link. `[[Level name#42]]` links to room 42, `[[Level name#2-17C]]` to room 2-17C.
   Links work in room, door and level descriptions too; on the Dungeon view they open the
   note in a side panel (**peek**) without leaving the map, and room links select the room.
   Each note lists its **linked mentions** (backlinks) at the bottom.
@@ -210,9 +213,11 @@ actions, reactions, legendary actions). **📋 Paste** fills it from text copied
 D&D Beyond or a book (check the result). Below the card is the free-text description. The
 note uses the `statblock` format of Obsidian's Fantasy Statblocks plugin.
 
-**SRD.** The locked **SRD** folder in Notes has the free 5e (2014) rules: 334 monsters and
-the 15 conditions, read-only. `[[Goblin]]` links to them (a note of yours with the same
-name wins). **Make a custom copy** turns an SRD monster into your own editable stat block.
+**SRD.** The locked **SRD** folder in Notes has the free 5e (2014) rules, read-only: 334
+monsters, the 15 conditions, items (237 pieces of equipment and 361 magic items) and 319
+spells. `[[Goblin]]`, `[[Longsword]]` or `[[Fireball]]` links to them (a note of yours with the
+same name wins; when an item and a monster share a name, `[[Mule]]` is the monster and
+`[[SRD/Items/Equipment/Mule]]` the item). **Make a custom copy** turns an SRD monster into your own editable stat block.
 Content from later books isn't included — paste those stat blocks from your own books.
 
 ### Music and sound effects
@@ -314,6 +319,7 @@ The first room is already revealed to the players.
 | `src/rules/*` | 5e stat blocks: format, SRD data, stat block notes, paste parser, views |
 | `src/combat/*` | Combat tab: list, inspector, cheat sheet, autocompletes |
 | `scripts/build-rules-data.mjs` | Regenerates `src/rules/data` and `public/rules-icons` from the open sources |
+| `scripts/build-srd-items.mjs` | Regenerates `src/rules/data/{items,spells}.json` (equipment, magic items, spells) from 5e-database |
 | `scripts/setup-windows-build.sh` | Installs the tools for `npm run app:build:windows` (cross-building the Windows installer) into `~/.cache/winbuild` |
 | `tools/e2e/` | Browser test harness: the real UI with a mocked backend, driven by scripts |
 

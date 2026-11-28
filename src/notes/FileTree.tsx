@@ -17,7 +17,7 @@ import {
   type DocRef,
 } from "./store";
 import { levelDocNames, moveWithLinks } from "./links";
-import { SRD_CONDITION_LIST, SRD_FOLDER, SRD_MONSTER_LIST } from "../rules/srd";
+import { SRD_CONDITION_LIST, SRD_EQUIPMENT_LIST, SRD_FOLDER, SRD_MAGIC_ITEM_LIST, SRD_MONSTER_LIST, SRD_SPELL_LIST } from "../rules/srd";
 import { STATS_FOLDER, createStatblockNote } from "../rules/statNotes";
 
 interface FolderNode {
@@ -304,18 +304,18 @@ function SrdFolder({ activeKey, open }: { activeKey: string | null; open: (doc: 
       {depth === 0 && <span className="tree-lock">🔒</span>}
     </div>
   );
-  const row = (id: string, name: string) => (
+  const row = (id: string, name: string, depth = 2) => (
     <div
       key={id}
       className={`tree-row note srd-row ${activeKey === `srd:${id}` ? "active" : ""}`}
-      style={{ paddingInlineStart: 50 }}
+      style={{ paddingInlineStart: 22 + depth * 14 }}
       onClick={(e) => open({ kind: "srd", id }, e)}
     >
       <span className="tree-name">{name}</span>
     </div>
   );
   return (
-    <div title="The free 5e rules (SRD 5.1, 2014): monsters and conditions. Read-only — “Make a custom copy” to edit a monster.">
+    <div title="The free 5e rules (SRD 5.1, 2014): conditions, monsters, items and spells. Read-only — “Make a custom copy” to edit a monster.">
       {folder("", SRD_FOLDER, 0)}
       {isOpen("") && (
         <>
@@ -323,6 +323,17 @@ function SrdFolder({ activeKey, open }: { activeKey: string | null; open: (doc: 
           {isOpen("/Conditions") && SRD_CONDITION_LIST.map((c) => row(`condition:${c.id}`, c.name))}
           {folder("/Monsters", "Monsters", 1, SRD_MONSTER_LIST.length)}
           {isOpen("/Monsters") && SRD_MONSTER_LIST.map((m) => row(`monster:${m.id}`, m.name))}
+          {folder("/Items", "Items", 1)}
+          {isOpen("/Items") && (
+            <>
+              {folder("/Items/Equipment", "Equipment", 2, SRD_EQUIPMENT_LIST.length)}
+              {isOpen("/Items/Equipment") && SRD_EQUIPMENT_LIST.map((t) => row(`item:${t.id}`, t.name, 3))}
+              {folder("/Items/Magic Items", "Magic Items", 2, SRD_MAGIC_ITEM_LIST.length)}
+              {isOpen("/Items/Magic Items") && SRD_MAGIC_ITEM_LIST.map((t) => row(`magic:${t.id}`, t.name, 3))}
+            </>
+          )}
+          {folder("/Spells", "Spells", 1, SRD_SPELL_LIST.length)}
+          {isOpen("/Spells") && SRD_SPELL_LIST.map((t) => row(`spell:${t.id}`, t.name))}
         </>
       )}
     </div>

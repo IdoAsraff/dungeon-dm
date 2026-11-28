@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { abilityMod, composeStatNote, crXp, emptyStatblock, formatMod, isStatblockNote, parseStatNote, proficiencyBonus, statblockFromYaml } from "./statblock";
-import { SRD_CONDITION_LIST, SRD_MONSTER_LIST, srdLinkTargets, srdMonster } from "./srd";
+import { SRD_CONDITION_LIST, SRD_EQUIPMENT_LIST, SRD_MAGIC_ITEM_LIST, SRD_MONSTER_LIST, SRD_SPELL_LIST, srdLinkTargets, srdMonster, srdText } from "./srd";
 import { buildIndex } from "../notes/links";
 import { parseStatblockText } from "./pasteStatblock";
 
@@ -95,7 +95,23 @@ describe("SRD", () => {
     const withNote = buildIndex(["Stats/Goblin.md"], null);
     expect(withNote.resolve("Goblin")?.id).toBe("note:Stats/Goblin.md");
     expect(withNote.resolve("SRD/Monsters/Goblin")?.id).toBe("srd:monster:goblin");
-    expect(srdLinkTargets().length).toBe(SRD_MONSTER_LIST.length + SRD_CONDITION_LIST.length);
+    expect(srdLinkTargets().length).toBe(
+      SRD_MONSTER_LIST.length + SRD_CONDITION_LIST.length + SRD_EQUIPMENT_LIST.length + SRD_MAGIC_ITEM_LIST.length + SRD_SPELL_LIST.length,
+    );
+  });
+
+  it("has equipment, magic items and spells; a same-named monster wins a bare link", () => {
+    expect(srdText("item", "longsword")).toMatchObject({ name: "Longsword", sub: "Martial Melee Weapon" });
+    expect(srdText("magic", "bag-of-holding")?.sub).toMatch(/^Wondrous item, uncommon/);
+    expect(srdText("spell", "fireball")?.facts).toContainEqual(["Range", "150 feet"]);
+    const idx = buildIndex([], null);
+    expect(idx.resolve("Longsword")?.id).toBe("srd:item:longsword");
+    expect(idx.resolve("Rope, hempen (50 feet)")?.id).toBe("srd:item:rope-hempen-50-feet");
+    expect(idx.resolve("Fireball")?.id).toBe("srd:spell:fireball");
+    expect(idx.resolve("Mule")?.id).toBe("srd:monster:mule");
+    expect(idx.resolve("SRD/Items/Equipment/Mule")?.id).toBe("srd:item:mule");
+    expect(idx.resolve("SRD/Items/Equipment/Shield")?.id).toBe("srd:item:shield");
+    expect(idx.resolve("SRD/Spells/Shield")?.id).toBe("srd:spell:shield");
   });
 });
 

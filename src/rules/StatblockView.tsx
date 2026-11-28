@@ -1,7 +1,8 @@
 /** Read-only views of stat blocks and SRD documents. */
 import { Fragment, type ReactNode } from "react";
 import { ABILITIES, abilityMod, crXp, formatMod, proficiencyBonus, typeLine, type StatEntry, type Statblock } from "./statblock";
-import { CONDITION_ICONS, SRD_CREDIT, iconUrl, splitSrdId, srdCondition, srdMonster } from "./srd";
+import { CONDITION_ICONS, SRD_CREDIT, iconUrl, splitSrdId, srdCondition, srdMonster, srdText } from "./srd";
+import { parseTable } from "../editor/tables";
 import { copyToCustomStatblock } from "./statNotes";
 
 /** Minimal inline markdown for stat block text: **bold**, *italic*, _italic_. */
@@ -163,11 +164,72 @@ export function ConditionText({ desc }: { desc: string }) {
   );
 }
 
+/** Simple markdown text as blocks: paragraphs, bullets, `#` headings and pipe tables (blank lines are skipped). */
+export function TextBlocks({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  const lines = text ? text.split("\n") : [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    if (l.startsWith("|")) {
+      let j = i;
+      while (j < lines.length && lines[j].startsWith("|")) j++;
+      const table = parseTable(lines.slice(i, j).join("\n"));
+      if (table)
+        blocks.push(
+          <table key={i} className="srd-table">
+            <thead>
+              <tr>{table.header.map((c, k) => <th key={k}><InlineText text={c} /></th>)}</tr>
+            </thead>
+            <tbody>
+              {table.rows.map((r, n) => (
+                <tr key={n}>{r.map((c, k) => <td key={k}><InlineText text={c} /></td>)}</tr>
+              ))}
+            </tbody>
+          </table>,
+        );
+      i = j - 1;
+    } else if (/^[-*] /.test(l)) {
+      blocks.push(<li key={i} dir="auto"><InlineText text={l.slice(2)} /></li>);
+    } else if (/^#+ /.test(l)) {
+      blocks.push(<h4 key={i} dir="auto">{l.replace(/^#+ /, "")}</h4>);
+    } else {
+      blocks.push(<p key={i} dir="auto"><InlineText text={l} /></p>);
+    }
+  }
+  return <div className="condition-text">{blocks}</div>;
+}
+
+/** An equipment, magic item or spell entry: subtitle, facts, then the text (paragraphs, bullets and tables). */
+export function SrdTextView({ kind, id, extra }: { kind: string; id: string; extra?: ReactNode }) {
+  const t = srdText(kind, id);
+  if (!t) return <div className="note-missing">Not found in the SRD.</div>;
+  return (
+    <div className="srd-text" dir="ltr">
+      <h2>{t.name}</h2>
+      <div className="srd-text-sub">{t.sub}</div>
+      {t.facts.length > 0 && (
+        <dl className="srd-text-facts">
+          {t.facts.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+      <TextBlocks text={t.desc} />
+      {extra}
+    </div>
+  );
+}
+
 /** An SRD document opened in Notes (read-only). */
 export function SrdDocView({ id }: { id: string }) {
   const [kind, key] = splitSrdId(id);
   const credit = <p className="hint srd-credit">{SRD_CREDIT}</p>;
   if (kind === "condition") return <ConditionView id={key} extra={credit} />;
+  if (kind !== "monster") return <SrdTextView kind={kind} id={key} extra={credit} />;
   const m = srdMonster(key);
   if (!m) return <div className="note-missing">Not found in the SRD.</div>;
   return (

@@ -24,6 +24,7 @@ import { EditorView } from "@codemirror/view";
 import { openSearchPanel } from "@codemirror/search";
 import { NotesView } from "../notes/NotesView";
 import { PeekPanel } from "../notes/PeekPanel";
+import { LinkPreview } from "../notes/LinkPreview";
 import { QuickSwitcher } from "../notes/QuickSwitcher";
 import { closeTab, createNote, dirOf, flushNotes, navigateHistory, openDoc, useNotes } from "../notes/store";
 import { openSearch } from "../notes/nav";
@@ -248,6 +249,7 @@ export function DmApp() {
             <PlayerPreview />
           </div>
           <PeekPanel />
+          <LinkPreview />
         </div>
         {level && <SidePanel level={level} />}
       </div>

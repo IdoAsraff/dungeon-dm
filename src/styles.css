@@ -820,8 +820,24 @@ input[type="checkbox"] {
 }
 .cm-table-widget {
   padding: 4px 0;
-  cursor: text;
   overflow-x: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.cm-table-edit {
+  flex: none;
+  position: sticky;
+  top: 4px;
+  padding: 1px 6px;
+  font-size: 0.9em;
+  opacity: 0;
+}
+.cm-table-widget:hover .cm-table-edit {
+  opacity: 0.7;
+}
+.cm-table-widget .cm-table-edit:hover {
+  opacity: 1;
 }
 .cm-table-widget table {
   border-collapse: collapse;
@@ -1812,6 +1828,20 @@ body.resizing-x {
 }
 
 /* peek panel (dungeon tab) */
+.link-preview {
+  position: fixed;
+  z-index: 1000;
+  overflow: auto;
+  padding: 10px 14px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.link-preview .srd-text {
+  padding: 0;
+}
 .peek-panel {
   position: absolute;
   top: 0;
@@ -2750,6 +2780,40 @@ input.combat-hp.invalid {
 }
 .condition-view {
   max-width: 640px;
+}
+.srd-text {
+  max-width: 640px;
+  padding: 4px 0 24px;
+}
+.srd-text h2 {
+  margin: 0;
+}
+.srd-text-sub {
+  font-style: italic;
+  color: var(--muted);
+  margin: 2px 0 8px;
+}
+.srd-text-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 0 0 8px;
+}
+.srd-text-facts dt {
+  font-weight: 600;
+}
+.srd-text-facts dd {
+  margin: 0;
+}
+.srd-table {
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+.srd-table th,
+.srd-table td {
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  text-align: start;
 }
 .condition-head {
   display: flex;
