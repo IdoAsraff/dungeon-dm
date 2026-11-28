@@ -385,7 +385,8 @@ export function DmMap({ level }: { level: Level }) {
           </Layer>
 
           <Layer listening={!draw}>
-            {sortedRooms.map((room) => {
+            {/* the selected room is drawn last so its outline sits on top of its neighbours */}
+            {[...sortedRooms.filter((r) => !isSel("room", r.id)), ...sortedRooms.filter((r) => isSel("room", r.id))].map((room) => {
               const ref: EntityRef = { kind: "room", id: room.id };
               const c = room.playerKnown ? COLORS.roomKnown : COLORS.room;
               const sel = isSel("room", room.id);
@@ -393,12 +394,22 @@ export function DmMap({ level }: { level: Level }) {
               const focused = focus?.levelId === level.id && focus.roomId === room.id && room.playerKnown;
               return (
                 <Group key={room.id}>
+                  {sel && (
+                    <Line
+                      points={toFlat(room.polygon, CELL)}
+                      closed
+                      stroke="rgba(0,0,0,0.65)"
+                      strokeWidth={strokeW * 6}
+                      strokeScaleEnabled={false}
+                      listening={false}
+                    />
+                  )}
                   <Line
                     points={toFlat(room.polygon, CELL)}
                     closed
                     fill={rgba(c, sel ? 0.42 : hov ? 0.34 : 0.16)}
-                    stroke={rgba(c, sel || hov ? 1 : 0.8)}
-                    strokeWidth={sel ? strokeW * 1.8 : strokeW}
+                    stroke={sel ? "#ffffff" : rgba(c, hov ? 1 : 0.8)}
+                    strokeWidth={sel ? strokeW * 2.5 : strokeW}
                     strokeScaleEnabled={false}
                     {...handlers(ref)}
                   />

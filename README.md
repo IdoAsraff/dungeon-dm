@@ -72,7 +72,7 @@ npm run typecheck
    the lowest free number as their label, and the title field is ready for typing; press
    <kbd>Enter</kbd> without a title to keep "Room N".
 5. **Running a room.** Click a room on the map (or in the side list, which shows room
-   titles). You get its title (click to edit), its **read-aloud** text and **DM notes**,
+   titles); the selected room gets a thick white outline on the map. You get its title (click to edit), its **read-aloud** text and **DM notes**,
    plus these actions:
    - **Reveal**, or **Reveal & focus player window**
    - **Conceal** (not allowed on the room the player window is focused on)
