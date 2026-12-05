@@ -5,12 +5,13 @@
  * raw markdown is shown for editing.
  */
 import { syntaxTree } from "@codemirror/language";
-import { StateEffect, type EditorState, type Range } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { EditorSelection, EditorState, StateEffect, type Range } from "@codemirror/state";
+import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { getContext, headingOffset, type ResolvedImage } from "./context";
 import { parseWikiLinks } from "../lib/wikiLinks";
 import { parseSpotifyLink } from "../spotify/links";
+import { rowBoundary } from "./commands";
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 /** Obsidian tags: #word, may contain / - _ and digits but not be purely numeric. */
@@ -485,6 +486,96 @@ export const lineDirection = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations },
 );
+
+// ---- clicks next to rendered links ---------------------------------------------------------
+
+/**
+ * Links whose markup ([[target| … ]] or [ … ](url)) is hidden while the cursor is elsewhere.
+ * Offsets are within the line: `from`/`to` the whole link, `labelFrom`/`labelTo` the shown text.
+ */
+export function renderedLinks(text: string): { from: number; to: number; labelFrom: number; labelTo: number }[] {
+  const out: { from: number; to: number; labelFrom: number; labelTo: number }[] = [];
+  for (const l of parseWikiLinks(text)) {
+    if (l.embed) continue;
+    const inner = text.slice(l.from + 2, l.to - 2);
+    const bar = inner.indexOf("|");
+    out.push({ from: l.from, to: l.to, labelFrom: l.from + 2 + (bar === -1 ? 0 : bar + 1), labelTo: l.to - 2 });
+  }
+  for (const m of text.matchAll(/(?<!!)\[([^\]\n]*)\]\(([^)\n]*)\)/g)) {
+    const from = m.index!;
+    out.push({ from, to: from + m[0].length, labelFrom: from + 1, labelTo: from + 1 + m[1].length });
+  }
+  return out;
+}
+
+/**
+ * Where a click should put the cursor. Next to a rendered link, the edges of its label and of
+ * the hidden markup are the same spot on screen; CodeMirror picks the one *inside* the link,
+ * so clicking just after a link at the end of a line left the cursor before the `]]` once the
+ * markup appeared. Clicks on a label's edge go just outside the link instead.
+ */
+export function snapClickOutOfLink(text: string, offset: number): number {
+  for (const l of renderedLinks(text)) {
+    if (offset === l.labelTo) return l.to;
+    if (offset === l.labelFrom && l.labelFrom !== l.labelTo) return l.from;
+  }
+  return offset;
+}
+
+let click: { view: EditorView; x: number; y: number; focused: boolean } | null = null;
+
+/**
+ * True when (x, y) is in the empty space past the visual end of the text on its screen row:
+ * left of a right-to-left line, right of a left-to-right one.
+ */
+function pastRowEnd(view: EditorView, pos: number, x: number, y: number): boolean {
+  const dom = view.domAtPos(pos).node;
+  const lineEl = (dom.nodeType === 1 ? (dom as HTMLElement) : dom.parentElement)?.closest(".cm-line");
+  if (!lineEl) return false;
+  const range = document.createRange();
+  range.selectNodeContents(lineEl);
+  const rects = [...range.getClientRects()].filter((r) => r.width > 0 && y >= r.top - 1 && y <= r.bottom + 1);
+  if (!rects.length) return false;
+  const rtl = view.textDirectionAt(pos) === Direction.RTL;
+  return rtl ? x < Math.min(...rects.map((r) => r.left)) : x > Math.max(...rects.map((r) => r.right));
+}
+
+/**
+ * Fixes where a plain click puts the cursor:
+ * - in the empty space after a line's text (which is on the *left* of a Hebrew line), at the
+ *   end of that row even when the line ends with an English word or a link, where CodeMirror
+ *   would pick the visually nearest letter, in the middle of the line;
+ * - on the edge of a rendered link's label, just outside the link (`snapClickOutOfLink`).
+ */
+export const linkClickSnap = [
+  EditorView.domEventHandlers({
+    mousedown(e, view) {
+      click = { view, x: e.clientX, y: e.clientY, focused: view.hasFocus };
+      return false;
+    },
+  }),
+  EditorState.transactionFilter.of((tr) => {
+    if (!tr.isUserEvent("select.pointer") || tr.docChanged || !click) return tr;
+    const sel = tr.newSelection;
+    if (sel.ranges.length !== 1 || !sel.main.empty) return tr;
+    const pos = sel.main.head;
+    const { view } = click;
+    if (view.state.doc !== tr.startState.doc) return tr;
+    if (pastRowEnd(view, pos, click.x, click.y)) {
+      const end = rowBoundary(view, pos, sel.main.assoc, true);
+      return end === pos ? tr : [tr, { selection: EditorSelection.cursor(end, -1), sequential: true }];
+    }
+    const line = tr.startState.doc.lineAt(pos);
+    const snapped = line.from + snapClickOutOfLink(line.text, pos - line.from);
+    if (snapped === pos) return tr;
+    // Only when the link was rendered (markup hidden) before the click.
+    const link = renderedLinks(line.text).find((l) => line.from + l.from <= pos && pos <= line.from + l.to)!;
+    const [a, b] = [line.from + link.from, line.from + link.to];
+    const wasRaw = click.focused && tr.startState.selection.ranges.some((r) => r.from <= b && r.to >= a);
+    if (wasRaw) return tr;
+    return [tr, { selection: EditorSelection.cursor(snapped), sequential: true }];
+  }),
+];
 
 /** Clicking rendered links, wiki links and tags follows them. */
 export const linkClicks = EditorView.domEventHandlers({
