@@ -173,7 +173,7 @@ Switch with the **🗺 Dungeon / 📝 Notes** buttons (or <kbd>⌘1</kbd> / <kbd
   Links work in room, door and level descriptions too; on the Dungeon view they open the
   note in a side panel (**peek**) without leaving the map, and room links select the room.
   Each note lists its **linked mentions** (backlinks) at the bottom.
-- **Images.** Paste or drop an image, or use the 🖼 button. In notes it is stored in
+- **Images.** Paste or drop an image. In notes it is stored in
   `notes/attachments/` and embedded as `![[image.png]]` (`![[image.png|300]]` sets the
   width). Hover an image and click **▶ Show to players** to show it full-screen in the
   player window as a handout.

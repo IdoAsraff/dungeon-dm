@@ -1959,26 +1959,8 @@ body.resizing-x {
 .peek-panel .doc-title {
   font-size: 22px;
 }
-.md-insert-image {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 2;
-  padding: 1px 6px;
-  font-size: 13px;
-  background: rgba(30, 33, 40, 0.9);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.md-editor:hover .md-insert-image,
-.note-editor-wrap:hover .md-insert-image {
-  opacity: 0.8;
-}
 .note-editor-wrap {
   position: relative;
-}
-.note-editor-wrap .md-insert-image {
-  top: -30px;
 }
 .player-blackout.on {
   opacity: 1;

@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { markdownEditorExtensions } from "../editor/setup";
 import { refreshDecorations } from "../editor/livePreview";
 import { fieldContext } from "../editor/appContext";
-import { getContext, type EditorContext } from "../editor/context";
+import type { EditorContext } from "../editor/context";
 import { useNotes } from "../notes/store";
 import { useUi } from "../store/ui";
 
@@ -75,31 +75,6 @@ export function MarkdownEditor({ value, onChange, placeholder, className, autoFo
   return (
     <div className={`md-editor ${className ?? ""}`}>
       <div className="md-host" ref={host} />
-      <InsertImageButton view={viewRef} />
     </div>
-  );
-}
-
-/** Picks an image file and inserts it at the cursor (pasting and dropping work too). */
-export function InsertImageButton({ view }: { view: React.RefObject<EditorView | null> }) {
-  return (
-    <button
-      type="button"
-      className="md-insert-image"
-      title="Insert an image (you can also paste or drop one)"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={async () => {
-        const v = view.current;
-        if (!v) return;
-        try {
-          const md = await getContext(v.state).pickImage();
-          if (md) v.dispatch(v.state.replaceSelection(md));
-        } catch (err) {
-          useUi.getState().showToast(`Could not add image: ${err}`);
-        }
-      }}
-    >
-      🖼
-    </button>
   );
 }

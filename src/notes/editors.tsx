@@ -5,7 +5,7 @@ import { markdownEditorExtensions } from "../editor/setup";
 import { refreshDecorations } from "../editor/livePreview";
 import { fieldContext, noteContext } from "../editor/appContext";
 import { foldedHeadings, restoreFolds } from "../editor/folding";
-import { External, InsertImageButton } from "../components/MarkdownEditor";
+import { External } from "../components/MarkdownEditor";
 import { useDoc } from "../store/doc";
 import { useUi } from "../store/ui";
 import { docKey, setFolds, setNoteContent, useNotes, type DocRef, type Reveal } from "./store";
@@ -132,7 +132,6 @@ export function NoteEditor({ path, origin }: { path: string; origin: Origin }) {
 
   return (
     <div className="note-editor-wrap">
-      <InsertImageButton view={viewRef} />
       <div className="note-editor" ref={host} />
     </div>
   );
