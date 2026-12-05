@@ -5,7 +5,7 @@ import type { PlayerLevel } from "../lib/playerData";
 import type { PlayerRotation } from "../types";
 import { bbox, fitBox, rotateBox, unionBox, type Box, type ViewTransform } from "../lib/geometry";
 import { CELL, FloorTiles, GridImage, GridLines, clipToPolygons } from "./common";
-import { HandoutLayer, PointerMark, RevealVeils, pointerUnit, useRevealFades } from "./effects";
+import { HandoutLayer, PointerOverlay, RevealVeils, useRevealFades } from "./effects";
 
 /** Pixel-space bounding box of all known rooms on the level. */
 export function knownBounds(level: PlayerLevel): Box {
@@ -134,13 +134,13 @@ export function PlayerMapView({
                 </Group>
               )}
               <RevealVeils rooms={level.rooms} fades={fades} />
-              <PointerMark levelId={level.id} viewScale={view.scale} unit={pointerUnit(width, height)} />
             </Group>
           )}
         </Layer>
       </Stage>
       {compass && level && <Compass rotation={rotation} size={compassSize ?? compassSizeFor(width, height)} />}
       <HandoutLayer urls={handout ?? null} />
+      <PointerOverlay width={width} height={height} />
       <div className={`player-blackout ${blackout ? "on" : ""}`}>{blackoutLabel}</div>
       {children}
     </div>

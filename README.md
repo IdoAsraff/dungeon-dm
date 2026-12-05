@@ -111,7 +111,8 @@ npm run typecheck
    pointer, hold the mouse button on the preview: a bright red dot shows at that spot on the
    player screen (and in the preview) for as long as you hold it, and moving leaves a short
    fading trail, so you can point at things and trace paths ("the scream comes from *here*").
-   Nothing shows while the button is up. It works over unrevealed areas too.
+   Nothing shows while the button is up. It works over unrevealed areas and over handouts
+   too (point at a detail of the image); only a blackout hides it.
 
    **Transitions:** newly revealed rooms fade in on the player screen, blackout fades to
    and from black, and handouts fade in, crossfade when you show another, and fade out.

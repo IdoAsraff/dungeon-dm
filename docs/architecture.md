@@ -87,9 +87,10 @@ other markdown apps.
 - **Camera moves** are commands, not state: `useSession.focusRoom` / `showWholeLevel` /
   `toggleRotation` set a `viewCommand` and bump `viewNonce`. The player runs each new nonce
   once. Players can still pan and zoom themselves.
-- The DM's **pointer** (preview in pointer mode) uses a separate `dm:pointer` event (`PointerMsg`,
-  grid position or released; not part of `PlayerData`). `applyPointer` / `PointerMark` in
-  `src/map/effects.tsx` keep and draw it (dot + fading trail) in each window.
+- The DM's **pointer** (preview in pointer mode) uses a separate `dm:pointer` event (`PointerMsg`:
+  a position as a *fraction of the window* — the preview is an exact scaled copy — or released;
+  not part of `PlayerData`). `applyPointer` / `PointerOverlay` in `src/map/effects.tsx` keep and
+  draw it (dot + fading trail) as an SVG above the map and handouts, below the blackout.
 - **Camera control from the preview** uses the `dm:camera` event (`PlayerCamera`): pan/zoom
   send a whole view in the *player window's* pixels (preview pixels ÷ the preview/player width
   ratio), plus `zoom`, `fit`, `level` and `fullscreen` commands that run the same code as the

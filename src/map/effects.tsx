@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { Circle, Group, Line } from "react-konva";
+import { Group, Line } from "react-konva";
 import type { Polygon } from "../types";
 import { toFlat } from "../lib/geometry";
 import { CELL } from "./constants";
@@ -34,8 +34,12 @@ const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 export const TRAIL_MS = 450;
 const POINTER_COLOR = "#ff3b30";
 
-/** DM -> player: where the DM is pointing (grid squares), or `levelId: null` when released. */
-export type PointerMsg = { levelId: string; x: number; y: number } | { levelId: null };
+/**
+ * DM -> player: where the DM is pointing, as a fraction (0–1) of the window's width and height,
+ * or `{ up: true }` when released. Screen-relative, so it lands on the same spot of whatever the
+ * players see (map or handout), and the preview is an exact scaled copy of the player window.
+ */
+export type PointerMsg = { x: number; y: number } | { up: true };
 
 interface TrailPoint {
   x: number;
@@ -45,77 +49,83 @@ interface TrailPoint {
 }
 
 interface PointerState {
-  levelId: string | null;
   /** Where the pointer is while the DM holds the mouse button; null otherwise. */
   at: { x: number; y: number } | null;
   trail: TrailPoint[];
 }
 
 /** The DM's pointer as shown in this window (each window has its own copy). */
-export const usePointer = create<PointerState>()(() => ({ levelId: null, at: null, trail: [] }));
+export const usePointer = create<PointerState>()(() => ({ at: null, trail: [] }));
 
 let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Shows a pointer message in this window (the DM preview calls it too, for itself). */
 export function applyPointer(msg: PointerMsg) {
   const now = performance.now();
-  const s = usePointer.getState();
   if (clearTimer) clearTimeout(clearTimer);
   clearTimer = null;
-  if (msg.levelId === null) {
+  if ("up" in msg) {
     usePointer.setState({ at: null });
     // Let the trail fade, then forget it.
     clearTimer = setTimeout(() => usePointer.setState({ trail: [] }), TRAIL_MS + 50);
     return;
   }
-  const fresh = s.levelId === msg.levelId ? s.trail.filter((p) => now - p.t < TRAIL_MS) : [];
-  usePointer.setState({ levelId: msg.levelId, at: { x: msg.x, y: msg.y }, trail: [...fresh, { x: msg.x, y: msg.y, t: now }] });
-}
-
-/**
- * The DM's pointer on `levelId`: a bright red dot while the mouse is held, with a short trail
- * that fades behind it. `unit` is one screen "pixel" of the design, so the dot looks the same
- * relative to the window on a TV and in the small preview; `viewScale` is the stage scale.
- */
-export function PointerMark({ levelId, viewScale, unit }: { levelId: string; viewScale: number; unit: number }) {
-  const { levelId: on, at, trail } = usePointer();
-  const now = useAnimationNow(on === levelId && (at !== null || trail.length > 0));
-  if (on !== levelId) return null;
-  const px = unit / Math.max(viewScale, 0.001);
-  const live = trail.filter((p) => now - p.t < TRAIL_MS);
-  const pulse = 1 + 0.08 * Math.sin(now / 140);
-  return (
-    <Group listening={false}>
-      {live.slice(1).map((p, i) => {
-        const a = live[i];
-        const k = 1 - (now - p.t) / TRAIL_MS;
-        return (
-          <Line
-            key={p.t}
-            points={[a.x * CELL, a.y * CELL, p.x * CELL, p.y * CELL]}
-            stroke={POINTER_COLOR}
-            strokeWidth={9 * px * (0.4 + 0.6 * k)}
-            lineCap="round"
-            opacity={0.55 * k}
-            shadowColor={POINTER_COLOR}
-            shadowBlur={10 * px}
-          />
-        );
-      })}
-      {at && (
-        <>
-          <Circle x={at.x * CELL} y={at.y * CELL} radius={22 * px * pulse} fill={POINTER_COLOR} opacity={0.28} shadowColor={POINTER_COLOR} shadowBlur={30 * px} />
-          <Circle x={at.x * CELL} y={at.y * CELL} radius={10 * px} fill={POINTER_COLOR} shadowColor={POINTER_COLOR} shadowBlur={18 * px} />
-          <Circle x={at.x * CELL} y={at.y * CELL} radius={4.5 * px} fill="#fff" />
-        </>
-      )}
-    </Group>
-  );
+  const fresh = usePointer.getState().trail.filter((p) => now - p.t < TRAIL_MS);
+  usePointer.setState({ at: { x: msg.x, y: msg.y }, trail: [...fresh, { x: msg.x, y: msg.y, t: now }] });
 }
 
 /** Size of the pointer's design "pixel" for a window of this size (a 1080p TV ≈ 1.2). */
 export function pointerUnit(width: number, height: number): number {
   return Math.max(0.35, Math.min(width, height) / 900);
+}
+
+/**
+ * The DM's pointer, drawn over everything the players see (map and handouts; only a blackout
+ * covers it): a bright red dot while the mouse is held, with a short trail that fades behind it.
+ */
+export function PointerOverlay({ width, height }: { width: number; height: number }) {
+  const { at, trail } = usePointer();
+  const now = useAnimationNow(at !== null || trail.length > 0);
+  if (!at && !trail.length) return null;
+  const u = pointerUnit(width, height);
+  const live = trail.filter((p) => now - p.t < TRAIL_MS);
+  const pulse = 1 + 0.08 * Math.sin(now / 140);
+  const X = (x: number) => x * width;
+  const Y = (y: number) => y * height;
+  return (
+    <svg className="pointer-overlay" width={width} height={height}>
+      <defs>
+        <filter id="pointer-glow" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation={6 * u} />
+        </filter>
+      </defs>
+      {live.slice(1).map((p, i) => {
+        const a = live[i];
+        const k = 1 - (now - p.t) / TRAIL_MS;
+        return (
+          <line
+            key={p.t}
+            className="pointer-trail"
+            x1={X(a.x)}
+            y1={Y(a.y)}
+            x2={X(p.x)}
+            y2={Y(p.y)}
+            stroke={POINTER_COLOR}
+            strokeWidth={9 * u * (0.4 + 0.6 * k)}
+            strokeLinecap="round"
+            opacity={0.6 * k}
+          />
+        );
+      })}
+      {at && (
+        <g className="pointer-dot">
+          <circle cx={X(at.x)} cy={Y(at.y)} r={22 * u * pulse} fill={POINTER_COLOR} opacity={0.45} filter="url(#pointer-glow)" />
+          <circle cx={X(at.x)} cy={Y(at.y)} r={10 * u} fill={POINTER_COLOR} />
+          <circle cx={X(at.x)} cy={Y(at.y)} r={4.5 * u} fill="#fff" />
+        </g>
+      )}
+    </svg>
+  );
 }
 
 // ---- rooms fading in on reveal -----------------------------------------------------

@@ -11,7 +11,6 @@ import { MAX_SCALE, MIN_SCALE } from "../map/common";
 import { MAX_BRIGHTNESS, MIN_BRIGHTNESS } from "../types";
 import { compassSizeFor, PlayerMapView } from "../map/PlayerMapView";
 import { applyPointer, type PointerMsg } from "../map/effects";
-import { CELL } from "../map/constants";
 
 const STORAGE_KEY = "dm.playerPreview";
 
@@ -57,8 +56,8 @@ export function PlayerPreview() {
   useEffect(() => () => void (localTimer.current && clearTimeout(localTimer.current)), []);
   const bodyRef = useRef<HTMLDivElement>(null);
   const pointing = useRef(false);
-  /** Turns a mouse position into a grid position on the shown level (set while rendering). */
-  const toGrid = useRef<(clientX: number, clientY: number) => PointerMsg | null>(() => null);
+  /** Turns a mouse position into a position on the preview (fractions; set while rendering). */
+  const toScreen = useRef<(clientX: number, clientY: number) => PointerMsg | null>(() => null);
 
   // Pointer mode: the pointer follows the mouse while the button is held, anywhere on screen.
   useEffect(() => {
@@ -66,7 +65,7 @@ export function PlayerPreview() {
     let last: PointerMsg | null = null;
     const move = (e: MouseEvent) => {
       if (!pointing.current) return;
-      last = toGrid.current(e.clientX, e.clientY);
+      last = toScreen.current(e.clientX, e.clientY);
       if (frame === null)
         frame = requestAnimationFrame(() => {
           frame = null;
@@ -76,7 +75,7 @@ export function PlayerPreview() {
     const up = () => {
       if (!pointing.current) return;
       pointing.current = false;
-      point({ levelId: null });
+      point({ up: true });
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -159,19 +158,17 @@ export function PlayerPreview() {
   };
   const focusRoomId = data.focus && level && data.focus.levelId === level.id ? data.focus.roomId : null;
   const rotation = vp?.rotation ?? 0;
-  toGrid.current = (clientX, clientY) => {
+  toScreen.current = (clientX, clientY) => {
     const box = bodyRef.current?.getBoundingClientRect();
-    if (!box || !vp?.levelId) return null;
-    // Screen -> stage -> (un-rotated) world pixels -> grid squares.
-    const sx = (clientX - box.left - view.x) / view.scale;
-    const sy = (clientY - box.top - view.y) / view.scale;
-    const [wx, wy] = rotation === 90 ? [sy, -sx] : [sx, sy];
-    return { levelId: vp.levelId, x: wx / CELL, y: wy / CELL };
+    if (!box || !vp || box.width <= 0 || box.height <= 0) return null;
+    // The preview is a scaled copy of the player window: the same fraction of the screen.
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    return { x: clamp((clientX - box.left) / box.width), y: clamp((clientY - box.top) / box.height) };
   };
   const pointerMode = prefs.mode === "pointer";
   const onBodyMouseDown = (e: React.MouseEvent) => {
     if (!pointerMode || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-    const m = toGrid.current(e.clientX, e.clientY);
+    const m = toScreen.current(e.clientX, e.clientY);
     if (!m) return;
     e.preventDefault();
     pointing.current = true;

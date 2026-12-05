@@ -1363,6 +1363,12 @@ button.danger-on:hover:not(:disabled) {
   border-color: #e0564f;
   color: #ffb4ae;
 }
+.pointer-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
 .player-handout {
   position: absolute;
   inset: 0;
