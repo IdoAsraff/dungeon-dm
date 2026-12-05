@@ -125,3 +125,16 @@ describe("focusView (zoom to an item from the sidebar)", () => {
     expect(t.scale).toBeLessThan(0.2);
   });
 });
+
+describe("zoomViewAt", () => {
+  it("keeps the point under the cursor still and clamps the scale", async () => {
+    const { zoomViewAt } = await import("./geometry");
+    const v = { x: 10, y: 20, scale: 1 };
+    const z = zoomViewAt(v, 110, 120, 2, 0.05, 8);
+    expect(z.scale).toBe(2);
+    // World point under (110, 120) was (100, 100); it stays under the cursor.
+    expect((110 - z.x) / z.scale).toBeCloseTo(100);
+    expect((120 - z.y) / z.scale).toBeCloseTo(100);
+    expect(zoomViewAt(v, 0, 0, 100, 0.05, 8).scale).toBe(8);
+  });
+});

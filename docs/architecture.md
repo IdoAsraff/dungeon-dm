@@ -88,6 +88,11 @@ other markdown apps.
   `toggleRotation` set a `viewCommand` and bump `viewNonce`. The player runs each new nonce
   once. Players can still pan and zoom themselves.
 - Pings use a separate `dm:ping` event (not part of `PlayerData`).
+- **Camera control from the preview** uses the `dm:camera` event (`PlayerCamera`): pan/zoom
+  send a whole view in the *player window's* pixels (preview pixels ÷ the preview/player width
+  ratio), plus `zoom`, `fit`, `level` and `fullscreen` commands that run the same code as the
+  player window's own buttons. The preview shows its new view at once and falls back to the
+  reported viewport 400ms after the last move.
 - `PlayerPreview` (DM window, bottom left) renders the same `PlayerMapView` component from
   the same data, so it looks exactly like the TV. Its header row also holds **all the player
   window controls** (blackout, whole level, rotate, compass, brightness, hide handout). The
@@ -139,7 +144,9 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 - ⌘←/⌘→ and Home/End are `lineEdgeKeymap` (`src/editor/commands.ts`): *logical* line start/end
   by the line's direction (CodeMirror's default goes to the *visual* edge, which in a Hebrew
   line ending with an English word or a link is in the middle of the line). Wrapped lines go to
-  the end of the screen row.
+  the end of the screen row. Mouse clicks get the same treatment in `linkClickSnap`
+  (`livePreview.ts`): a click past the visual end of a row goes to its logical end, and a
+  click on the edge of a rendered link's label goes just outside the hidden `[[`/`]]`.
 - **Every markdown text box** in the app (room texts, door/object descriptions, notes) is
   CodeMirror 6 with the same setup (`src/editor/setup.ts`). Live preview decorations are in
   `livePreview.ts`, tables in `tables.ts` (a block widget replaces the table's lines, so it

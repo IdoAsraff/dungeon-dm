@@ -114,6 +114,12 @@ npm run typecheck
    header opens a **brightness** slider for the player window (20%–150%; dim it for a
    dark scene or brighten a dull TV). The preview shows the same brightness, and it is
    saved with the dungeon.
+
+   It also **steers the player window's camera**, with the same tools the player window has:
+   drag the preview to pan, scroll or pinch over it to zoom, **+ / − / ⤢** (bottom right)
+   to zoom in, out or back to everything revealed, the **level picker** in its header to
+   switch the level the players see (levels with revealed rooms), and **⛶** to turn the
+   player window's fullscreen on or off.
 8. **Combat.** The full tracker is the **⚔ Combat** tab (<kbd>⌘4</kbd>); a compact copy sits
    above the preview on the Dungeon and Notes views (click its title to open the tab).
    Only you see it. See [Combat](#combat) below.
@@ -170,7 +176,8 @@ Switch with the **🗺 Dungeon / 📝 Notes** buttons (or <kbd>⌘1</kbd> / <kbd
 - **Hebrew lines.** <kbd>⌘←</kbd> / <kbd>⌘→</kbd> follow each line's direction: in a
   right-to-left line <kbd>⌘←</kbd> goes to the end of the line (even when it ends with an
   English word or a link) and <kbd>⌘→</kbd> to its start. <kbd>Home</kbd> / <kbd>End</kbd>
-  always go to the start / end.
+  always go to the start / end. Clicking in the empty space after a line's text (left of a
+  Hebrew line) puts the cursor at its end, after any closing `]]`.
 - **Level documents.** The locked `levels` folder has one document per level, generated
   from the map: the level's **Background**, then **Rooms** with each room's
   **Read-aloud** and **DM notes**. Edit the text of any section (it is the same text as

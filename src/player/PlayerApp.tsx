@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import type Konva from "konva";
 import { backend } from "../lib/backend";
-import { brightnessFilter, EVENTS, type PlayerData } from "../lib/playerData";
+import { brightnessFilter, EVENTS, type PlayerCamera, type PlayerData } from "../lib/playerData";
 import type { PlayerViewport } from "../store/ui";
 import type { PlayerRotation } from "../types";
 import { useElementSize, useViewTransform } from "../map/common";
@@ -139,6 +139,23 @@ export function PlayerApp() {
     setLevelId(id);
     if (l && size.width > 0) setView(fitKnown(l, size.width, size.height, rotation));
   };
+
+  // ---- camera commands from the DM's preview: the same tools as the buttons here --------
+  const onCamera = useRef<(c: PlayerCamera) => void>(() => {});
+  onCamera.current = (c) => {
+    if (c.kind === "view") {
+      if (c.levelId !== levelIdRef.current && data?.levels.some((l) => l.id === c.levelId)) setLevelId(c.levelId);
+      setView(c.view);
+    } else if (c.kind === "zoom") zoomBy(c.factor, size.width, size.height);
+    else if (c.kind === "fit") {
+      if (level && size.width > 0) animateTo(fitKnown(level, size.width, size.height, rotation), 400);
+    } else if (c.kind === "level") switchLevel(c.levelId);
+    else if (c.kind === "fullscreen") toggleFullscreen();
+  };
+  useEffect(() => {
+    const u = listen<PlayerCamera>(EVENTS.camera, (e) => onCamera.current(e.payload));
+    return () => void u.then((f) => f());
+  }, []);
 
   const onDragMove = (e: Konva.KonvaEventObject<DragEvent>) => {
     const stage = e.target.getStage();

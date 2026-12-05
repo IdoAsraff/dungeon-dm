@@ -230,6 +230,17 @@ export function rotateBox(box: Box, rotation: number): Box {
   throw new Error(`unsupported rotation ${rotation}`);
 }
 
+/**
+ * Zooms `v` by `factor` keeping the screen point (px, py) still; the scale is clamped to
+ * [min, max]. Used by the player-view preview, which works in the player window's pixels.
+ */
+export function zoomViewAt(v: ViewTransform, px: number, py: number, factor: number, min: number, max: number): ViewTransform {
+  const scale = Math.min(max, Math.max(min, v.scale * factor));
+  const wx = (px - v.x) / v.scale;
+  const wy = (py - v.y) / v.scale;
+  return { scale, x: px - wx * scale, y: py - wy * scale };
+}
+
 /** Transform that fits `box` (world units) into a viewport of the given pixel size. */
 export function fitBox(box: Box, viewW: number, viewH: number, padding = 0.08): ViewTransform {
   const w = Math.max(box.width, 1e-6);

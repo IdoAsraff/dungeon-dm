@@ -31,6 +31,17 @@ export interface PlayerData {
   handout: { urls: string[] } | null;
 }
 
+/**
+ * DM -> player: move the player window's camera from the preview (every tool the player
+ * window has). `view` is in the player window's own pixels.
+ */
+export type PlayerCamera =
+  | { kind: "view"; levelId: string; view: { x: number; y: number; scale: number } }
+  | { kind: "zoom"; factor: number }
+  | { kind: "fit" }
+  | { kind: "level"; levelId: string }
+  | { kind: "fullscreen" };
+
 export const EVENTS = {
   /** DM -> player: PlayerData */
   playerData: "dm:player-data",
@@ -42,6 +53,8 @@ export const EVENTS = {
   kiosk: "dm:kiosk",
   /** DM -> player: { id, levelId, x, y } — a ping at grid position (x, y) */
   ping: "dm:ping",
+  /** DM -> player: PlayerCamera (pan/zoom/level/fullscreen from the preview) */
+  camera: "dm:camera",
   /** backend -> all: the player window was hidden / shown */
   playerHidden: "player:hidden",
   playerShown: "player:shown",

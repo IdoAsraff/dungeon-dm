@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { emit } from "@tauri-apps/api/event";
+import type Konva from "konva";
 import { useDoc } from "../store/doc";
 import { useSession } from "../store/session";
 import { useUi } from "../store/ui";
 import { assetUrl, backend } from "../lib/backend";
-import { brightnessFilter, buildPlayerData } from "../lib/playerData";
+import { brightnessFilter, buildPlayerData, EVENTS, type PlayerCamera } from "../lib/playerData";
+import { zoomViewAt, type ViewTransform } from "../lib/geometry";
+import { MAX_SCALE, MIN_SCALE } from "../map/common";
 import { MAX_BRIGHTNESS, MIN_BRIGHTNESS } from "../types";
 import { compassSizeFor, PlayerMapView } from "../map/PlayerMapView";
 
 const STORAGE_KEY = "dm.playerPreview";
+
+const camera = (c: PlayerCamera) => void emit(EVENTS.camera, c);
 
 interface PreviewPrefs {
   width: number;
@@ -34,6 +40,11 @@ export function PlayerPreview() {
   const dir = useUi((s) => s.dungeonDir);
   const vp = useUi((s) => s.playerViewport);
   const resizing = useRef<{ startX: number; startW: number } | null>(null);
+  // While the DM drags/zooms here, show the new view at once instead of waiting for the
+  // player window to report it back (player window pixels).
+  const [local, setLocal] = useState<ViewTransform | null>(null);
+  const localTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (localTimer.current && clearTimeout(localTimer.current)), []);
 
   useEffect(() => {
     try {
@@ -81,13 +92,52 @@ export function PlayerPreview() {
   const height = Math.round(width * aspect);
   const level = vp ? (data.levels.find((l) => l.id === vp.levelId) ?? null) : null;
   const f = vp && vp.width > 0 ? width / vp.width : 1;
-  const view = vp ? { x: vp.x * f, y: vp.y * f, scale: vp.scale * f } : { x: 0, y: 0, scale: 1 };
+  const playerView: ViewTransform | null = local ?? (vp ? { x: vp.x, y: vp.y, scale: vp.scale } : null);
+  const view = playerView ? { x: playerView.x * f, y: playerView.y * f, scale: playerView.scale * f } : { x: 0, y: 0, scale: 1 };
+
+  /** Moves the player window's camera (and this preview right away). */
+  const moveCamera = (v: ViewTransform) => {
+    if (!vp?.levelId) return;
+    setLocal(v);
+    if (localTimer.current) clearTimeout(localTimer.current);
+    localTimer.current = setTimeout(() => setLocal(null), 400);
+    camera({ kind: "view", levelId: vp.levelId, view: v });
+  };
+  const onDragMove = (e: Konva.KonvaEventObject<DragEvent>) => {
+    const stage = e.target.getStage();
+    if (!stage || e.target !== stage || !playerView) return;
+    moveCamera({ scale: playerView.scale, x: stage.x() / f, y: stage.y() / f });
+  };
+  const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault();
+    const pointer = e.target.getStage()?.getPointerPosition();
+    if (!pointer || !playerView) return;
+    // Same feel as the player window: pinch arrives as ctrl+wheel with small deltas.
+    const factor = Math.exp(-e.evt.deltaY * (e.evt.ctrlKey ? 0.01 : 0.0015));
+    moveCamera(zoomViewAt(playerView, pointer.x / f, pointer.y / f, factor, MIN_SCALE, MAX_SCALE));
+  };
   const focusRoomId = data.focus && level && data.focus.levelId === level.id ? data.focus.roomId : null;
 
   return (
     <div className="player-preview" style={{ width }}>
       <div className="preview-header">
-        <span>Player view{level ? ` · ${level.name}` : ""}</span>
+        <span>Player view</span>
+        {vp && data.levels.length > 1 ? (
+          <select
+            className="preview-level"
+            value={vp.levelId ?? ""}
+            onChange={(e) => camera({ kind: "level", levelId: e.target.value })}
+            title="Level shown on the player window (levels with revealed rooms)"
+          >
+            {data.levels.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          level && <span> · {level.name}</span>
+        )}
         {data.blackout && <span className="preview-flag">BLACKED OUT</span>}
         <span className="grow" />
         <button
@@ -97,6 +147,11 @@ export function PlayerPreview() {
         >
           ☀{data.brightness !== 1 ? ` ${Math.round(data.brightness * 100)}%` : ""}
         </button>
+        {vp && (
+          <button className="icon-btn" title="Player window fullscreen on/off (F in the player window)" onClick={() => camera({ kind: "fullscreen" })}>
+            ⛶
+          </button>
+        )}
         <button className="icon-btn" title="Minimize" onClick={() => setPrefs({ ...prefs, minimized: true })}>
           ▁
         </button>
@@ -117,9 +172,25 @@ export function PlayerPreview() {
             blackout={data.blackout}
             handout={data.handout?.urls ?? null}
             blackoutLabel="Players see a black screen"
-            interactive={false}
+            interactive
+            onWheel={onWheel}
+            onDragMove={onDragMove}
           />
-        ) : (
+        ) : null}
+        {vp && level && (
+          <div className="preview-zoom">
+            <button onClick={() => camera({ kind: "zoom", factor: 1.25 })} title="Zoom the player window in">
+              +
+            </button>
+            <button onClick={() => camera({ kind: "zoom", factor: 0.8 })} title="Zoom the player window out">
+              −
+            </button>
+            <button onClick={() => camera({ kind: "fit" })} title="Show everything revealed on this level">
+              ⤢
+            </button>
+          </div>
+        )}
+        {!vp && (
           <div className="preview-empty">
             <span>Player window not open</span>
             <button onClick={() => void backend.showPlayerWindow()}>Open it</button>
@@ -148,7 +219,8 @@ function PlayerControls() {
 
   const showWholeLevel = () => {
     const dungeon = useDoc.getState().dungeon;
-    const levelId = session().playerLevelId ?? useUi.getState().currentLevelId;
+    // The level the player window shows right now (players can switch it themselves).
+    const levelId = useUi.getState().playerViewport?.levelId ?? session().playerLevelId ?? useUi.getState().currentLevelId;
     const level = dungeon?.levels.find((l) => l.id === levelId);
     if (!level || !level.rooms.some((r) => r.playerKnown)) {
       useUi.getState().showToast(`Nothing is revealed on ${level?.name ?? "this level"} yet.`);
