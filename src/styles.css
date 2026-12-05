@@ -496,6 +496,18 @@ input[type="checkbox"] {
   color: var(--muted);
   margin: 18px 0 6px;
 }
+.panel h3.rooms-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rooms-heading .small-btn {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+  padding: 2px 8px;
+  color: var(--text);
+}
 .panel-title {
   font-size: 20px;
   display: flex;
@@ -1112,6 +1124,13 @@ input[type="checkbox"] {
 }
 .preview-body canvas:active {
   cursor: grabbing;
+}
+.preview-body.pointer-mode canvas,
+.preview-body.pointer-mode canvas:active {
+  cursor: crosshair;
+}
+.preview-header .mode-btn.on {
+  background: rgba(255, 59, 48, 0.25);
 }
 .preview-zoom {
   position: absolute;

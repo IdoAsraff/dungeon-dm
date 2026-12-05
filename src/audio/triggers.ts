@@ -1,4 +1,4 @@
-/** Plays sound effects for DM actions (room reveals, handouts, pings). */
+/** Plays sound effects for DM actions (room reveals, handouts). */
 import { useEffect } from "react";
 import type { Dungeon } from "../types";
 import { useDoc } from "../store/doc";

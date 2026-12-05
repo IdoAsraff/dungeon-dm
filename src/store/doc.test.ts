@@ -31,6 +31,17 @@ describe("doc store", () => {
     expect(level().rooms.find((r) => r.id === b.id)!.label).toBe("2-17C");
   });
 
+  it("conceals every room of a level in one undo step", () => {
+    const a = doc().addRoom(level().id, box(0));
+    const b = doc().addRoom(level().id, box(3));
+    doc().setRoomKnown(level().id, a.id, true);
+    doc().setRoomKnown(level().id, b.id, true);
+    doc().concealAllRooms(level().id);
+    expect(level().rooms.some((r) => r.playerKnown)).toBe(false);
+    undo();
+    expect(level().rooms.every((r) => r.playerKnown)).toBe(true);
+  });
+
   it("undoes and redoes structural changes", () => {
     const a = doc().addRoom(level().id, box(0));
     doc().setRoomKnown(level().id, a.id, true);

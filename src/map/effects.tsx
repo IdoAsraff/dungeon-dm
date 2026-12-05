@@ -1,6 +1,6 @@
 /**
  * Visual effects shared by the DM map, the player window and the DM's
- * preview of it: pings, rooms fading in when revealed, and crossfading
+ * preview of it: the DM's pointer, rooms fading in when revealed, and crossfading
  * handouts.
  */
 import { useEffect, useRef, useState } from "react";
@@ -28,76 +28,94 @@ export function useAnimationNow(active: boolean): number {
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
-// ---- pings ------------------------------------------------------------------------
+// ---- pointer ----------------------------------------------------------------------
 
-export const PING_MS = 2000;
-const PING_COLOR = "#b48cff";
+/** How long the trail behind a moving pointer stays visible. */
+export const TRAIL_MS = 450;
+const POINTER_COLOR = "#ff3b30";
 
-export interface Ping {
-  id: string;
-  levelId: string;
-  /** Position in grid squares. */
+/** DM -> player: where the DM is pointing (grid squares), or `levelId: null` when released. */
+export type PointerMsg = { levelId: string; x: number; y: number } | { levelId: null };
+
+interface TrailPoint {
   x: number;
   y: number;
   /** performance.now() in the window that shows it. */
-  at: number;
+  t: number;
 }
 
-interface PingState {
-  pings: Ping[];
-  add: (p: Omit<Ping, "at">) => void;
+interface PointerState {
+  levelId: string | null;
+  /** Where the pointer is while the DM holds the mouse button; null otherwise. */
+  at: { x: number; y: number } | null;
+  trail: TrailPoint[];
 }
 
-/** Pings currently animating in this window (each window has its own copy). */
-export const usePings = create<PingState>()((set) => ({
-  pings: [],
-  add: (p) => {
-    const ping = { ...p, at: performance.now() };
-    set((s) => ({ pings: [...s.pings.filter((x) => performance.now() - x.at < PING_MS), ping] }));
-    setTimeout(() => set((s) => ({ pings: s.pings.filter((x) => x.id !== ping.id) })), PING_MS + 100);
-  },
-}));
+/** The DM's pointer as shown in this window (each window has its own copy). */
+export const usePointer = create<PointerState>()(() => ({ levelId: null, at: null, trail: [] }));
+
+let clearTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Shows a pointer message in this window (the DM preview calls it too, for itself). */
+export function applyPointer(msg: PointerMsg) {
+  const now = performance.now();
+  const s = usePointer.getState();
+  if (clearTimer) clearTimeout(clearTimer);
+  clearTimer = null;
+  if (msg.levelId === null) {
+    usePointer.setState({ at: null });
+    // Let the trail fade, then forget it.
+    clearTimer = setTimeout(() => usePointer.setState({ trail: [] }), TRAIL_MS + 50);
+    return;
+  }
+  const fresh = s.levelId === msg.levelId ? s.trail.filter((p) => now - p.t < TRAIL_MS) : [];
+  usePointer.setState({ levelId: msg.levelId, at: { x: msg.x, y: msg.y }, trail: [...fresh, { x: msg.x, y: msg.y, t: now }] });
+}
 
 /**
- * Expanding rings at each ping of `levelId`. Sizes are in screen pixels so
- * the ping looks the same at any zoom (`viewScale` is the stage scale).
+ * The DM's pointer on `levelId`: a bright red dot while the mouse is held, with a short trail
+ * that fades behind it. `unit` is one screen "pixel" of the design, so the dot looks the same
+ * relative to the window on a TV and in the small preview; `viewScale` is the stage scale.
  */
-export function PingRings({ levelId, viewScale }: { levelId: string; viewScale: number }) {
-  const pings = usePings((s) => s.pings).filter((p) => p.levelId === levelId);
-  const now = useAnimationNow(pings.length > 0);
-  const px = 1 / Math.max(viewScale, 0.01);
+export function PointerMark({ levelId, viewScale, unit }: { levelId: string; viewScale: number; unit: number }) {
+  const { levelId: on, at, trail } = usePointer();
+  const now = useAnimationNow(on === levelId && (at !== null || trail.length > 0));
+  if (on !== levelId) return null;
+  const px = unit / Math.max(viewScale, 0.001);
+  const live = trail.filter((p) => now - p.t < TRAIL_MS);
+  const pulse = 1 + 0.08 * Math.sin(now / 140);
   return (
     <Group listening={false}>
-      {pings.map((p) => {
-        const t = (now - p.at) / PING_MS;
-        if (t < 0 || t > 1) return null;
-        const cx = p.x * CELL;
-        const cy = p.y * CELL;
+      {live.slice(1).map((p, i) => {
+        const a = live[i];
+        const k = 1 - (now - p.t) / TRAIL_MS;
         return (
-          <Group key={p.id}>
-            {[0, 0.35].map((delay) => {
-              const k = (t - delay) / (1 - 0.35);
-              if (k <= 0 || k >= 1) return null;
-              return (
-                <Circle
-                  key={delay}
-                  x={cx}
-                  y={cy}
-                  radius={(6 + 38 * easeOut(k)) * px}
-                  stroke={PING_COLOR}
-                  strokeWidth={2 * px}
-                  opacity={0.75 * (1 - k)}
-                  shadowColor={PING_COLOR}
-                  shadowBlur={4 * px}
-                />
-              );
-            })}
-            <Circle x={cx} y={cy} radius={4 * px} fill={PING_COLOR} opacity={0.85 * Math.min(1, (1 - t) * 2.5)} />
-          </Group>
+          <Line
+            key={p.t}
+            points={[a.x * CELL, a.y * CELL, p.x * CELL, p.y * CELL]}
+            stroke={POINTER_COLOR}
+            strokeWidth={9 * px * (0.4 + 0.6 * k)}
+            lineCap="round"
+            opacity={0.55 * k}
+            shadowColor={POINTER_COLOR}
+            shadowBlur={10 * px}
+          />
         );
       })}
+      {at && (
+        <>
+          <Circle x={at.x * CELL} y={at.y * CELL} radius={22 * px * pulse} fill={POINTER_COLOR} opacity={0.28} shadowColor={POINTER_COLOR} shadowBlur={30 * px} />
+          <Circle x={at.x * CELL} y={at.y * CELL} radius={10 * px} fill={POINTER_COLOR} shadowColor={POINTER_COLOR} shadowBlur={18 * px} />
+          <Circle x={at.x * CELL} y={at.y * CELL} radius={4.5 * px} fill="#fff" />
+        </>
+      )}
     </Group>
   );
+}
+
+/** Size of the pointer's design "pixel" for a window of this size (a 1080p TV ≈ 1.2). */
+export function pointerUnit(width: number, height: number): number {
+  return Math.max(0.35, Math.min(width, height) / 900);
 }
 
 // ---- rooms fading in on reveal -----------------------------------------------------

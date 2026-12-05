@@ -4,6 +4,7 @@ import { useDoc } from "../store/doc";
 import { useSession } from "../store/session";
 import { useUi } from "../store/ui";
 import { MarkdownEditor } from "../components/MarkdownEditor";
+import { confirmAsync } from "../components/ui";
 import { openDoc } from "../notes/store";
 import { relinkRelabeledRoom } from "../notes/links";
 import { useResizableWidth } from "../components/useResizableWidth";
@@ -268,14 +269,34 @@ function firstLine(md: string) {
   return line ?? "";
 }
 
+async function concealAll(level: Level, known: number) {
+  const ok = await confirmAsync(
+    <>
+      Hide all {known} revealed room{known === 1 ? "" : "s"} on {level.name} from the players? <span className="muted">(⌘Z undoes it)</span>
+    </>,
+    { confirmLabel: "Conceal all rooms", danger: true },
+  );
+  if (!ok) return;
+  useDoc.getState().concealAllRooms(level.id);
+  if (useSession.getState().focus?.levelId === level.id) useSession.getState().clearFocus();
+}
+
 function LevelOverview({ level }: { level: Level }) {
   const focus = useSession((s) => s.focus);
   const rooms = sortedRooms(level);
+  const known = rooms.filter((r) => r.playerKnown).length;
   return (
     <div className="panel">
       <h2 className="panel-title">{level.name}</h2>
       <p className="hint">Click a room on the map (or below) to see its descriptions and reveal it to the players.</p>
-      <h3>Rooms ({rooms.length})</h3>
+      <h3 className="rooms-heading">
+        Rooms ({rooms.length})
+        {known > 0 && (
+          <button className="small-btn" onClick={() => void concealAll(level, known)} title="Hide every room of this level from the players (⌘Z undoes)">
+            Conceal all rooms
+          </button>
+        )}
+      </h3>
       {rooms.length === 0 && <p className="muted">No rooms yet — use “+ Room” in the toolbar.</p>}
       <ul className="entity-list">
         {rooms.map((r) => (

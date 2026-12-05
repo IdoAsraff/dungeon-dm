@@ -5,7 +5,7 @@ import type { PlayerLevel } from "../lib/playerData";
 import type { PlayerRotation } from "../types";
 import { bbox, fitBox, rotateBox, unionBox, type Box, type ViewTransform } from "../lib/geometry";
 import { CELL, FloorTiles, GridImage, GridLines, clipToPolygons } from "./common";
-import { HandoutLayer, PingRings, RevealVeils, useRevealFades } from "./effects";
+import { HandoutLayer, PointerMark, RevealVeils, pointerUnit, useRevealFades } from "./effects";
 
 /** Pixel-space bounding box of all known rooms on the level. */
 export function knownBounds(level: PlayerLevel): Box {
@@ -70,6 +70,7 @@ export function PlayerMapView({
   handout,
   blackoutLabel,
   interactive,
+  draggable = interactive,
   onWheel,
   onDragMove,
   children,
@@ -89,6 +90,8 @@ export function PlayerMapView({
   /** Text shown on the black screen (used by the DM preview only). */
   blackoutLabel?: string;
   interactive: boolean;
+  /** Drag to pan (default: when interactive). */
+  draggable?: boolean;
   onWheel?: (e: Konva.KonvaEventObject<WheelEvent>) => void;
   onDragMove?: (e: Konva.KonvaEventObject<DragEvent>) => void;
   children?: ReactNode;
@@ -107,7 +110,7 @@ export function PlayerMapView({
         y={view.y}
         scaleX={view.scale}
         scaleY={view.scale}
-        draggable={interactive}
+        draggable={draggable}
         onWheel={onWheel}
         onDragMove={onDragMove}
         listening={interactive}
@@ -131,7 +134,7 @@ export function PlayerMapView({
                 </Group>
               )}
               <RevealVeils rooms={level.rooms} fades={fades} />
-              <PingRings levelId={level.id} viewScale={view.scale} />
+              <PointerMark levelId={level.id} viewScale={view.scale} unit={pointerUnit(width, height)} />
             </Group>
           )}
         </Layer>

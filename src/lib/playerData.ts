@@ -51,8 +51,8 @@ export const EVENTS = {
   playerViewport: "player:viewport",
   /** DM -> player: { kiosk: boolean } */
   kiosk: "dm:kiosk",
-  /** DM -> player: { id, levelId, x, y } — a ping at grid position (x, y) */
-  ping: "dm:ping",
+  /** DM -> player: PointerMsg — the DM's pointer (grid position), or released */
+  pointer: "dm:pointer",
   /** DM -> player: PlayerCamera (pan/zoom/level/fullscreen from the preview) */
   camera: "dm:camera",
   /** backend -> all: the player window was hidden / shown */

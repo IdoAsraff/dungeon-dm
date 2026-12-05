@@ -80,6 +80,10 @@ npm run typecheck
    - **Edit shape**: drag corners, click a midpoint to add a corner, double-click a
      corner to remove it, or drag the whole shape
    - **Redraw** and **Delete**
+
+   With no room selected, the side panel lists the level's rooms; **Conceal all rooms** next to
+   the list hides every revealed room on the level from the players at once (it asks first,
+   and <kbd>⌘Z</kbd> undoes it).
    - Click the ✎ next to the room label to change it. A label can be a number or any
      short code from your adventure, like `2-17C` or `B3` (up to 16 characters, unique on
      the level). Links to the room by its old label are updated. Rooms are listed in
@@ -102,10 +106,12 @@ npm run typecheck
    **🖼 Hide handout** button also shows in the toolbar on every view; click it to go back
    to the map.
 
-   **Ping:** hold <kbd>⌥ Option</kbd> and click anywhere on the map (the cursor turns into a
-   crosshair). A soft purple pulse appears at that spot on the player screen, in the preview and
-   on your map, and fades after two seconds; it works over unrevealed areas too
-   ("the scream comes from *here*").
+   **Pointer:** the ✋ / 🔦 icon in the player preview's header switches the preview between
+   **navigation** (✋, drag to move the players' view) and the **pointer** (🔦). With the
+   pointer, hold the mouse button on the preview: a bright red dot shows at that spot on the
+   player screen (and in the preview) for as long as you hold it, and moving leaves a short
+   fading trail, so you can point at things and trace paths ("the scream comes from *here*").
+   Nothing shows while the button is up. It works over unrevealed areas too.
 
    **Transitions:** newly revealed rooms fade in on the player screen, blackout fades to
    and from black, and handouts fade in, crossfade when you show another, and fade out.
@@ -283,7 +289,7 @@ on this Mac (or another of your Spotify devices), so keep Spotify open. It needs
   apps list their songs.
 
 **Sound effects** play in the DM's speakers: a deep discovery sound when a room is
-revealed, a similar one when a handout is shown, and a soft tick for pings. The
+revealed and a similar one when a handout is shown. The
 Music view has an on/off switch, a volume slider and **Test**. They are generated in
 the app (no sound files) and don't need Spotify.
 

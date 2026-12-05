@@ -376,7 +376,6 @@ function SfxSettings() {
               [
                 ["reveal", "Room revealed"],
                 ["handout", "Handout shown"],
-                ["ping", "Ping"],
               ] as const
             ).map(([k, label]) => (
               <button

@@ -42,6 +42,8 @@ export interface DocState {
   /** Changes a room's label ("12", "2-17C"); returns why it can't, or null when done. */
   setRoomLabel: (levelId: string, roomId: string, label: string) => string | null;
   setRoomKnown: (levelId: string, roomId: string, known: boolean) => void;
+  /** Hides every room of the level from the players (one undo step). */
+  concealAllRooms: (levelId: string) => void;
   deleteRoom: (levelId: string, roomId: string) => void;
 
   addShape: (kind: "door" | "object", levelId: string, polygon: Polygon) => string;
@@ -161,6 +163,10 @@ export const useDoc = create<DocState>()(
           mutate((d) => {
             const room = findLevel(d, levelId).rooms.find((r) => r.id === roomId);
             if (room) room.playerKnown = known;
+          }),
+        concealAllRooms: (levelId) =>
+          mutate((d) => {
+            for (const room of findLevel(d, levelId).rooms) room.playerKnown = false;
           }),
         deleteRoom: (levelId, roomId) =>
           mutate((d) => {

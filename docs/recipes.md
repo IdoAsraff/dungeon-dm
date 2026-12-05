@@ -53,7 +53,7 @@ Example: `playlists` on `Dungeon`, room `title`. Use this for things the DM *aut
 2. `src/player/PlayerApp.tsx` (and/or `src/map/PlayerMapView.tsx`) renders it.
 3. `src/dm/PlayerPreview.tsx` renders the same thing, so the DM sees what the TV shows.
    Prefer putting the rendering in a shared component used by both.
-4. One-shot actions (like a ping) are events, not `PlayerData` fields: add a name to `EVENTS`,
+4. One-shot or live actions (like the DM's pointer) are events, not `PlayerData` fields: add a name to `EVENTS`,
    `emit` from the DM, `listen` in the player and the preview.
 5. E2E check: `h.player(...)` to inspect the player iframe, and `window.__playerData` (in
    `h.top`) has every payload sent.

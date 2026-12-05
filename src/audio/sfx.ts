@@ -3,9 +3,8 @@
  *
  *   reveal  – a deep, slow, mysterious swell with a faint shimmer
  *   handout – the same family, brighter and shorter: a page-like rustle into a soft chime
- *   ping    – a very soft, low tick, like a single footstep
  */
-export type SfxKind = "reveal" | "handout" | "ping";
+export type SfxKind = "reveal" | "handout";
 
 let ctx: AudioContext | null = null;
 let reverbBuffer: AudioBuffer | null = null;
@@ -161,22 +160,6 @@ function handout(ac: AudioContext, out: GainNode) {
   tone(ac, bus, t0 + 0.2, 1318.5, "sine", 0.025, 0.01, 1.1);
 }
 
-function ping(ac: AudioContext, out: GainNode) {
-  const t0 = ac.currentTime + 0.01;
-  // A single soft, low footstep-like tick.
-  const n = ac.createBufferSource();
-  n.buffer = noiseBuffer(ac, 0.12);
-  const lp = ac.createBiquadFilter();
-  lp.type = "lowpass";
-  lp.frequency.value = 650;
-  const ng = ac.createGain();
-  envelope(ng, t0, 0.09, 0.004, 0.08);
-  n.connect(lp).connect(ng).connect(out);
-  n.start(t0);
-  n.stop(t0 + 0.12);
-  tone(ac, out, t0, 95, "sine", 0.07, 0.004, 0.1);
-}
-
 /** Plays a sound effect at `volume` (0–1). Safe to call when audio is unavailable. */
 export function playSfx(kind: SfxKind, volume: number) {
   const ac = audio();
@@ -185,7 +168,6 @@ export function playSfx(kind: SfxKind, volume: number) {
   out.gain.value = Math.min(1, Math.max(0, volume));
   out.connect(ac.destination);
   if (kind === "reveal") reveal(ac, out);
-  else if (kind === "handout") handout(ac, out);
-  else ping(ac, out);
+  else handout(ac, out);
   setTimeout(() => out.disconnect(), 5000);
 }

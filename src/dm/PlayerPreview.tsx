@@ -10,19 +10,29 @@ import { zoomViewAt, type ViewTransform } from "../lib/geometry";
 import { MAX_SCALE, MIN_SCALE } from "../map/common";
 import { MAX_BRIGHTNESS, MIN_BRIGHTNESS } from "../types";
 import { compassSizeFor, PlayerMapView } from "../map/PlayerMapView";
+import { applyPointer, type PointerMsg } from "../map/effects";
+import { CELL } from "../map/constants";
 
 const STORAGE_KEY = "dm.playerPreview";
 
 const camera = (c: PlayerCamera) => void emit(EVENTS.camera, c);
 
+/** Shows the pointer in the preview and on the player window. */
+const point = (m: PointerMsg) => {
+  applyPointer(m);
+  void emit(EVENTS.pointer, m);
+};
+
 interface PreviewPrefs {
   width: number;
   minimized: boolean;
   brightnessOpen: boolean;
+  /** "navigate": dragging pans the player window. "pointer": holding the mouse points at things. */
+  mode: "navigate" | "pointer";
 }
 
 function loadPrefs(): PreviewPrefs {
-  const defaults: PreviewPrefs = { width: 320, minimized: false, brightnessOpen: false };
+  const defaults: PreviewPrefs = { width: 320, minimized: false, brightnessOpen: false, mode: "navigate" };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
@@ -45,6 +55,37 @@ export function PlayerPreview() {
   const [local, setLocal] = useState<ViewTransform | null>(null);
   const localTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (localTimer.current && clearTimeout(localTimer.current)), []);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pointing = useRef(false);
+  /** Turns a mouse position into a grid position on the shown level (set while rendering). */
+  const toGrid = useRef<(clientX: number, clientY: number) => PointerMsg | null>(() => null);
+
+  // Pointer mode: the pointer follows the mouse while the button is held, anywhere on screen.
+  useEffect(() => {
+    let frame: number | null = null;
+    let last: PointerMsg | null = null;
+    const move = (e: MouseEvent) => {
+      if (!pointing.current) return;
+      last = toGrid.current(e.clientX, e.clientY);
+      if (frame === null)
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          if (last && pointing.current) point(last);
+        });
+    };
+    const up = () => {
+      if (!pointing.current) return;
+      pointing.current = false;
+      point({ levelId: null });
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -117,6 +158,25 @@ export function PlayerPreview() {
     moveCamera(zoomViewAt(playerView, pointer.x / f, pointer.y / f, factor, MIN_SCALE, MAX_SCALE));
   };
   const focusRoomId = data.focus && level && data.focus.levelId === level.id ? data.focus.roomId : null;
+  const rotation = vp?.rotation ?? 0;
+  toGrid.current = (clientX, clientY) => {
+    const box = bodyRef.current?.getBoundingClientRect();
+    if (!box || !vp?.levelId) return null;
+    // Screen -> stage -> (un-rotated) world pixels -> grid squares.
+    const sx = (clientX - box.left - view.x) / view.scale;
+    const sy = (clientY - box.top - view.y) / view.scale;
+    const [wx, wy] = rotation === 90 ? [sy, -sx] : [sx, sy];
+    return { levelId: vp.levelId, x: wx / CELL, y: wy / CELL };
+  };
+  const pointerMode = prefs.mode === "pointer";
+  const onBodyMouseDown = (e: React.MouseEvent) => {
+    if (!pointerMode || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    const m = toGrid.current(e.clientX, e.clientY);
+    if (!m) return;
+    e.preventDefault();
+    pointing.current = true;
+    point(m);
+  };
 
   return (
     <div className="player-preview" style={{ width }}>
@@ -140,6 +200,19 @@ export function PlayerPreview() {
         )}
         {data.blackout && <span className="preview-flag">BLACKED OUT</span>}
         <span className="grow" />
+        {vp && (
+          <button
+            className={`icon-btn mode-btn ${pointerMode ? "on" : ""}`}
+            onClick={() => setPrefs({ ...prefs, mode: pointerMode ? "navigate" : "pointer" })}
+            title={
+              pointerMode
+                ? "Pointer: hold the mouse on the preview to point at things on the player screen (a bright dot with a trail). Click for navigation."
+                : "Navigation: drag the preview to move the player window's view. Click for the pointer."
+            }
+          >
+            {pointerMode ? "🔦" : "✋"}
+          </button>
+        )}
         <button
           className={`icon-btn brightness-btn ${prefs.brightnessOpen || data.brightness !== 1 ? "on" : ""}`}
           title="Player window brightness"
@@ -158,7 +231,12 @@ export function PlayerPreview() {
       </div>
       <PlayerControls />
       {prefs.brightnessOpen && <BrightnessRow value={data.brightness} />}
-      <div className="preview-body" style={{ height, filter: brightnessFilter(data.brightness) }}>
+      <div
+        ref={bodyRef}
+        className={`preview-body ${pointerMode ? "pointer-mode" : ""}`}
+        style={{ height, filter: brightnessFilter(data.brightness) }}
+        onMouseDown={onBodyMouseDown}
+      >
         {vp ? (
           <PlayerMapView
             level={level}
@@ -166,13 +244,14 @@ export function PlayerPreview() {
             width={width}
             height={height}
             view={view}
-            rotation={vp.rotation ?? 0}
+            rotation={rotation}
             compass={data.compass}
             compassSize={compassSizeFor(vp.width, vp.height) * f}
             blackout={data.blackout}
             handout={data.handout?.urls ?? null}
             blackoutLabel="Players see a black screen"
             interactive
+            draggable={!pointerMode}
             onWheel={onWheel}
             onDragMove={onDragMove}
           />

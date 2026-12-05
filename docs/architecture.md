@@ -87,7 +87,9 @@ other markdown apps.
 - **Camera moves** are commands, not state: `useSession.focusRoom` / `showWholeLevel` /
   `toggleRotation` set a `viewCommand` and bump `viewNonce`. The player runs each new nonce
   once. Players can still pan and zoom themselves.
-- Pings use a separate `dm:ping` event (not part of `PlayerData`).
+- The DM's **pointer** (preview in pointer mode) uses a separate `dm:pointer` event (`PointerMsg`,
+  grid position or released; not part of `PlayerData`). `applyPointer` / `PointerMark` in
+  `src/map/effects.tsx` keep and draw it (dot + fading trail) in each window.
 - **Camera control from the preview** uses the `dm:camera` event (`PlayerCamera`): pan/zoom
   send a whole view in the *player window's* pixels (preview pixels ÷ the preview/player width
   ratio), plus `zoom`, `fit`, `level` and `fullscreen` commands that run the same code as the
@@ -104,8 +106,8 @@ other markdown apps.
 back/forward, sound triggers, the music lifecycle) and renders:
 
 - `Toolbar` (top). One row, full at 1400px. See the toolbar rule in `CLAUDE.md`.
-- **Dungeon view** (`.dm-main`): `DmMap` (Konva canvas: drawing, selection, shape editing,
-  pings), the `left-dock` (`CombatPanel` above `PlayerPreview`), `PeekPanel` (a note sliding
+- **Dungeon view** (`.dm-main`): `DmMap` (Konva canvas: drawing, selection, shape editing),
+  the `left-dock` (`CombatPanel` above `PlayerPreview`), `PeekPanel` (a note sliding
   over the map), and `SidePanel` (level overview or the selected room/door/object).
 - **Notes view** (`.notes-host`): `NotesView` with a second `CombatPanel`.
 - **Combat view** and **Music view**: rendered only while active.
@@ -134,7 +136,7 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 - `src/lib/geometry.ts` holds the pure geometry: snapping, shapes from drawing tools, hit
   testing, bounds, the fit-to-view math. It is unit-tested.
 - `src/map/PlayerMapView.tsx` is the fog-of-war view used by the player window and the preview.
-  `src/map/effects.tsx` has the fades and pings. `src/map/floorTile.ts` is the default flagstone floor.
+  `src/map/effects.tsx` has the fades and the DM's pointer. `src/map/floorTile.ts` is the default flagstone floor.
 
 ## Notes and the editor
 
