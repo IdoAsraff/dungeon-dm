@@ -108,7 +108,7 @@ npm run typecheck
 
    **Pointer:** the ✋ / 🔦 icon in the player preview's header switches the preview between
    **navigation** (✋, drag to move the players' view) and the **pointer** (🔦). With the
-   pointer, hold the mouse button on the preview: a bright red dot shows at that spot on the
+   pointer, hold the mouse button on the preview: a glowing violet mote in a turning rune ring shows at that spot on the
    player screen (and in the preview) for as long as you hold it, and moving leaves a short
    fading trail, so you can point at things and trace paths ("the scream comes from *here*").
    Nothing shows while the button is up. It works over unrevealed areas and over handouts

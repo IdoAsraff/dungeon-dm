@@ -32,7 +32,9 @@ const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
 /** How long the trail behind a moving pointer stays visible. */
 export const TRAIL_MS = 450;
-const POINTER_COLOR = "#ff3b30";
+// Arcane violet, like a spell's light rather than a laser.
+const POINTER_COLOR = "#9d6bff";
+const POINTER_LIGHT = "#d9c2ff";
 
 /**
  * DM -> player: where the DM is pointing, as a fraction (0–1) of the window's width and height,
@@ -81,7 +83,8 @@ export function pointerUnit(width: number, height: number): number {
 
 /**
  * The DM's pointer, drawn over everything the players see (map and handouts; only a blackout
- * covers it): a bright red dot while the mouse is held, with a short trail that fades behind it.
+ * covers it): a glowing violet mote inside a slowly turning rune ring while the mouse is held,
+ * leaving a short wake of fading motes behind it.
  */
 export function PointerOverlay({ width, height }: { width: number; height: number }) {
   const { at, trail } = usePointer();
@@ -111,17 +114,45 @@ export function PointerOverlay({ width, height }: { width: number; height: numbe
             x2={X(p.x)}
             y2={Y(p.y)}
             stroke={POINTER_COLOR}
-            strokeWidth={9 * u * (0.4 + 0.6 * k)}
+            strokeWidth={7 * u * (0.3 + 0.7 * k)}
             strokeLinecap="round"
-            opacity={0.6 * k}
+            opacity={0.45 * k}
+          />
+        );
+      })}
+      {/* Motes of light left along the path; each drifts up a little as it fades. */}
+      {live.map((p, i) => {
+        const k = 1 - (now - p.t) / TRAIL_MS;
+        const wobble = ((i * 37) % 7) - 3;
+        return (
+          <circle
+            key={`m${p.t}`}
+            cx={X(p.x) + wobble * u}
+            cy={Y(p.y) - (1 - k) * 10 * u}
+            r={(2.4 + (i % 3) * 1.1) * u * (0.5 + 0.5 * k)}
+            fill={POINTER_LIGHT}
+            opacity={0.9 * k}
           />
         );
       })}
       {at && (
         <g className="pointer-dot">
-          <circle cx={X(at.x)} cy={Y(at.y)} r={22 * u * pulse} fill={POINTER_COLOR} opacity={0.45} filter="url(#pointer-glow)" />
-          <circle cx={X(at.x)} cy={Y(at.y)} r={10 * u} fill={POINTER_COLOR} />
-          <circle cx={X(at.x)} cy={Y(at.y)} r={4.5 * u} fill="#fff" />
+          <circle cx={X(at.x)} cy={Y(at.y)} r={27 * u * pulse} fill={POINTER_COLOR} opacity={0.65} filter="url(#pointer-glow)" />
+          {/* A thin rune ring turning slowly around the point. */}
+          <circle
+            cx={X(at.x)}
+            cy={Y(at.y)}
+            r={19 * u}
+            fill="none"
+            stroke={POINTER_LIGHT}
+            strokeWidth={2.2 * u}
+            strokeDasharray={`${2.2 * u} ${5 * u}`}
+            strokeLinecap="round"
+            opacity={0.85}
+            transform={`rotate(${(now / 25) % 360} ${X(at.x)} ${Y(at.y)})`}
+          />
+          <circle cx={X(at.x)} cy={Y(at.y)} r={10 * u} fill={POINTER_COLOR} stroke="rgba(30, 0, 60, 0.55)" strokeWidth={1.2 * u} />
+          <circle cx={X(at.x)} cy={Y(at.y)} r={4.5 * u} fill="#f6efff" />
         </g>
       )}
     </svg>

@@ -88,7 +88,8 @@ await run(
   await h.click(".player-preview .mode-btn");
 
   // ---- conceal all rooms --------------------------------------------------------------------
-  const known = () => h.top(`return JSON.parse(window.__playerData.at(-1)).levels.reduce((n, l) => n + l.rooms.length, 0)`);
+  // Rooms the players know on the Ground Floor (other fixtures may add more levels).
+  const known = () => h.top(`return JSON.parse(window.__playerData.at(-1)).levels.find((l) => l.id === "level-1")?.rooms.length ?? 0`);
   h.check((await known()) > 0, `the players know some rooms (${await known()})`);
   await h.click(".dm-main .side-panel .rooms-heading button", "Conceal all rooms");
   await h.waitFor(`return [...document.querySelectorAll("button")].some((b) => b.textContent === "Conceal all rooms" && !b.closest(".side-panel"))`);
