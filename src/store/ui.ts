@@ -42,6 +42,8 @@ interface UiState {
   playerViewport: PlayerViewport | null;
   saveStatus: "saved" | "saving" | "error";
   saveError: string | null;
+  /** Quitting is waiting for pending saves (shows a "Saving…" overlay). */
+  quitting: boolean;
   /** Ask the DM map to zoom to an entity (nonce makes repeated requests distinct). */
   zoomRequest: { target: EntityRef; nonce: number } | null;
   /** Room whose title field should grab focus (set right after drawing a new room). */
@@ -64,6 +66,7 @@ export const useUi = create<UiState>()((set) => ({
   playerViewport: null,
   saveStatus: "saved",
   saveError: null,
+  quitting: false,
   zoomRequest: null,
   focusTitleFor: null,
   set: (patch) => set(patch),

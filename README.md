@@ -89,14 +89,18 @@ npm run typecheck
    dimmed; with no focused room, everything revealed is shown normally. Players can zoom,
    pan, and switch between levels that have at least one revealed room. Doors, objects,
    titles and all text are never sent to it. Press <kbd>F</kbd> in it to toggle fullscreen.
-   The **Players** group in the toolbar controls it:
+   The buttons under the header of the **player preview** (bottom left, see 7) control it:
    - **Blackout**: the player window turns completely black until you click again.
    - **Whole level**: zooms out to everything revealed on the players' current level
      (and clears the focused room).
-   - **Rotate / Rotate back**: turns the player view 90° clockwise and back, so tall
+   - **Rotate / Unrotate**: turns the player view 90° clockwise and back, so tall
      rooms can fill a wide screen. Focusing and "Whole level" fit the rotated view.
    - **Compass**: shows or hides a compass on the player window (it turns with the view).
    - **Hide handout**: appears while an image is shown to the players (see Notes).
+
+   While the players see a black screen or a handout, a red **◼ Blacked out** /
+   **🖼 Hide handout** button also shows in the toolbar on every view; click it to go back
+   to the map.
 
    **Ping:** hold <kbd>⌥ Option</kbd> and click anywhere on the map (the cursor turns into a
    crosshair). A soft purple pulse appears at that spot on the player screen, in the preview and
@@ -116,9 +120,18 @@ npm run typecheck
 9. **Windows menu.** Show the player window, turn its fullscreen/kiosk mode on or off,
    and assign each window to a display. These choices are remembered between sessions.
 
-Every change is saved automatically. <kbd>Ctrl/⌘+Z</kbd> undoes and
+Every change is saved automatically in the background (the toolbar only shows something
+if saving fails). If you quit while a change is still being written, a short "Saving your
+changes…" message appears and the app closes when it's done. <kbd>Ctrl/⌘+Z</kbd> undoes and
 <kbd>Ctrl/⌘+Shift+Z</kbd> redoes; inside a text editor these keys undo your typing.
 <kbd>Esc</kbd> cancels drawing, leaves shape editing, or clears the selection.
+
+**Back / forward.** The **← →** buttons next to the dungeon name (or <kbd>⌘⌥←</kbd> /
+<kbd>⌘⌥→</kbd>, or the mouse's back/forward buttons) step through what you looked at, across
+all views, like a web browser: a room or door you selected, a level, a note peeked over the
+map, the note open in a Notes tab, the playlist open in Music, what the Combat inspector
+shows. Going back switches to that view and selects it again. Things you *do* aren't
+steps: zoom and pan, playing music, typing, HP and turns stay as they are.
 
 ### Notes
 
@@ -151,8 +164,13 @@ Switch with the **🗺 Dungeon / 📝 Notes** buttons (or <kbd>⌘1</kbd> / <kbd
   `notes/attachments/` and embedded as `![[image.png]]` (`![[image.png|300]]` sets the
   width). Hover an image and click **▶ Show to players** to show it full-screen in the
   player window as a handout.
-- **Tabs.** Open several notes in tabs; ← / → (<kbd>⌘⌥←</kbd> / <kbd>⌘⌥→</kbd>) go back and
-  forward, <kbd>⌘W</kbd> closes a tab. <kbd>⌘O</kbd> opens any note by name.
+- **Tabs.** Open several notes in tabs; the toolbar's ← / → (<kbd>⌘⌥←</kbd> / <kbd>⌘⌥→</kbd>)
+  go back and forward (see *Back / forward* above), <kbd>⌘W</kbd> closes a tab.
+  <kbd>⌘O</kbd> opens any note by name.
+- **Hebrew lines.** <kbd>⌘←</kbd> / <kbd>⌘→</kbd> follow each line's direction: in a
+  right-to-left line <kbd>⌘←</kbd> goes to the end of the line (even when it ends with an
+  English word or a link) and <kbd>⌘→</kbd> to its start. <kbd>Home</kbd> / <kbd>End</kbd>
+  always go to the start / end.
 - **Level documents.** The locked `levels` folder has one document per level, generated
   from the map: the level's **Background**, then **Rooms** with each room's
   **Read-aloud** and **DM notes**. Edit the text of any section (it is the same text as
@@ -172,7 +190,7 @@ Switch with the **🗺 Dungeon / 📝 Notes** buttons (or <kbd>⌘1</kbd> / <kbd
 | <kbd>⌘F</kbd> | Search in the open note |
 | <kbd>⌘N</kbd> | New note (Notes view) |
 | <kbd>⌘W</kbd> | Close tab |
-| <kbd>⌘⌥←</kbd> / <kbd>⌘⌥→</kbd> | Back / forward |
+| <kbd>⌘⌥←</kbd> / <kbd>⌘⌥→</kbd> | Back / forward through what you looked at, in every view (also the mouse's back/forward buttons) |
 | <kbd>⌘B</kbd> / <kbd>⌘I</kbd> / <kbd>⌘K</kbd> | Bold / italic / link |
 
 ### Combat

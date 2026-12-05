@@ -1,6 +1,6 @@
 /** Formatting shortcuts, image paste/drop and [[ link completion. */
 import { EditorSelection } from "@codemirror/state";
-import { EditorView, type KeyBinding } from "@codemirror/view";
+import { Direction, EditorView, type KeyBinding } from "@codemirror/view";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { getContext } from "./context";
 
@@ -51,6 +51,70 @@ export const formattingKeymap: KeyBinding[] = [
   { key: "Mod-i", run: toggleWrap("*") },
   { key: "Mod-Shift-x", run: toggleWrap("~~") },
   { key: "Mod-k", run: insertLink },
+];
+
+// ---- line start / end -------------------------------------------------------------------
+
+/**
+ * The logical start or end of the screen row holding `pos` (a long line wraps into several
+ * rows). Logical, not visual: in a Hebrew line that ends with an English word, the visual
+ * left edge is the *start* of that word, which is why CodeMirror's default ⌘← stopped there.
+ */
+export function rowBoundary(view: EditorView, pos: number, assoc: number, toEnd: boolean): number {
+  const line = view.state.doc.lineAt(pos);
+  const here = view.coordsAtPos(pos, assoc < 0 ? -1 : 1);
+  if (!here) return toEnd ? line.to : line.from;
+  const sameRow = (p: number) => {
+    const c = view.coordsAtPos(p, toEnd ? -1 : 1);
+    return !!c && Math.abs(c.top - here.top) < 2;
+  };
+  if (toEnd) {
+    if (sameRow(line.to)) return line.to;
+    // Rows hold consecutive stretches of the line, so search for the last position on this row.
+    let lo = pos;
+    let hi = line.to;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (sameRow(mid)) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+  if (sameRow(line.from)) return line.from;
+  let lo = line.from;
+  let hi = pos;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (sameRow(mid)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+/**
+ * Moves (or extends the selection) to the start/end of the row. `side` "left"/"right" follow
+ * the line's direction like a Mac text field: in a right-to-left line ⌘← goes to the end.
+ * "start"/"end" (Home/End) are logical regardless of direction.
+ */
+function lineEdge(side: "left" | "right" | "start" | "end", extend: boolean) {
+  return (view: EditorView) => {
+    const ranges = view.state.selection.ranges.map((r) => {
+      const rtl = view.textDirectionAt(r.head) === Direction.RTL;
+      const toEnd = side === "end" || (side === "right" && !rtl) || (side === "left" && rtl);
+      const pos = rowBoundary(view, r.head, r.assoc, toEnd);
+      return extend ? EditorSelection.range(r.anchor, pos) : EditorSelection.cursor(pos, toEnd ? -1 : 1);
+    });
+    view.dispatch({ selection: EditorSelection.create(ranges, view.state.selection.mainIndex), scrollIntoView: true, userEvent: "select" });
+    return true;
+  };
+}
+
+/** ⌘← / ⌘→ (Mac) and Home / End: line start/end that works in Hebrew and mixed lines. */
+export const lineEdgeKeymap: KeyBinding[] = [
+  { mac: "Cmd-ArrowLeft", run: lineEdge("left", false), shift: lineEdge("left", true), preventDefault: true },
+  { mac: "Cmd-ArrowRight", run: lineEdge("right", false), shift: lineEdge("right", true), preventDefault: true },
+  { key: "Home", run: lineEdge("start", false), shift: lineEdge("start", true), preventDefault: true },
+  { key: "End", run: lineEdge("end", false), shift: lineEdge("end", true), preventDefault: true },
 ];
 
 function imageFiles(list: FileList | null | undefined): File[] {

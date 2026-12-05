@@ -4,12 +4,13 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, RunEvent, State, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 const DM_LABEL: &str = "dm";
@@ -593,6 +594,16 @@ fn player_window(app: &AppHandle) -> Result<WebviewWindow, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Set once the DM window has saved everything; after that, exit requests go through.
+static QUIT_READY: AtomicBool = AtomicBool::new(false);
+
+/// Called by the DM window after it saved pending changes on quit.
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    QUIT_READY.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
 #[tauri::command]
 fn show_player_window(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     let settings = get_settings(state)?;
@@ -649,8 +660,11 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match (window.label(), event) {
-            // Closing the DM window quits the whole tool.
-            (DM_LABEL, WindowEvent::Destroyed) => window.app_handle().exit(0),
+            // Closing the DM window quits the whole tool (its close handler saved first).
+            (DM_LABEL, WindowEvent::Destroyed) => {
+                QUIT_READY.store(true, Ordering::SeqCst);
+                window.app_handle().exit(0)
+            }
             // Closing the player window only hides it, so it can be brought back instantly.
             (PLAYER_LABEL, WindowEvent::CloseRequested { api, .. }) => {
                 api.prevent_close();
@@ -679,9 +693,31 @@ pub fn run() {
             assign_monitor,
             set_player_fullscreen,
             show_player_window,
+            quit_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the dungeon DM tool");
+        .build(tauri::generate_context!())
+        .expect("error while building the dungeon DM tool")
+        .run(|app, event| {
+            // ⌘Q / quitting from the menu: let the DM window finish saving first. It calls
+            // `quit_app` when done. If it never answers (e.g. it crashed), quit after a while.
+            if let RunEvent::ExitRequested { api, .. } = event {
+                if QUIT_READY.load(Ordering::SeqCst) {
+                    return;
+                }
+                api.prevent_exit();
+                if app.emit_to(DM_LABEL, "app:quit-requested", ()).is_err() {
+                    QUIT_READY.store(true, Ordering::SeqCst);
+                    app.exit(0);
+                    return;
+                }
+                let handle = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(20));
+                    QUIT_READY.store(true, Ordering::SeqCst);
+                    handle.exit(0);
+                });
+            }
+        });
 }
 
 #[cfg(test)]

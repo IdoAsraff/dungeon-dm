@@ -295,9 +295,6 @@ input[type="checkbox"] {
   color: var(--muted);
   padding: 0 6px;
 }
-.save-status.saving {
-  color: var(--accent-2);
-}
 .save-status.error {
   color: var(--danger);
 }
@@ -1095,6 +1092,18 @@ input[type="checkbox"] {
   background: var(--bg-2);
   padding: 2px 4px 2px 8px;
 }
+.preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px 4px 4px;
+  background: var(--bg-2);
+  border-top: 1px solid var(--border);
+}
+.preview-controls button {
+  font-size: 11px;
+  padding: 2px 5px;
+}
 .preview-body {
   position: relative;
 }
@@ -1194,26 +1203,15 @@ html[data-window="player"] body {
   border-radius: var(--radius);
 }
 
-/* ---- player view controls (DM toolbar) ------------------------------- */
-.tb-group {
+/* ---- back / forward (DM toolbar) ------------------------------------- */
+.nav-buttons {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 1px 3px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.15);
+  gap: 1px;
 }
-.tb-group-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: var(--muted);
-  padding: 0 3px;
+.nav-buttons .nav-btn {
+  padding: 4px 7px;
 }
-.tb-group .tb-btn {
-  padding: 4px 6px;
-}
+
 button.danger-on {
   background: #7a2320;
   border-color: #e0564f;
@@ -2590,9 +2588,6 @@ input.combat-hp.invalid {
 }
 /* Make room for the mini-player on narrower windows. */
 @media (max-width: 1560px) {
-  .toolbar:has(.mini-player) .tb-group-label {
-    display: none;
-  }
   .toolbar:has(.mini-player) .view-switch > button {
     padding: 4px 7px;
   }
@@ -3601,4 +3596,22 @@ input.combat-hp.invalid {
 .quickref-bullets th {
   padding: 2px 8px;
   border-bottom: 1px solid var(--border);
+}
+
+/* ---- quitting while saving ------------------------------------------- */
+.quit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.quit-box {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 22px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
 }

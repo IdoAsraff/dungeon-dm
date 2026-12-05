@@ -4,7 +4,6 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { useDoc, undo, redo } from "../store/doc";
 import { useSession } from "../store/session";
 import { useUi, type PlayerViewport } from "../store/ui";
-import { flush } from "../store/autosave";
 import { assetUrl } from "../lib/backend";
 import { buildPlayerData, EVENTS } from "../lib/playerData";
 import { ConfirmHost, Toast } from "../components/ui";
@@ -26,7 +25,9 @@ import { NotesView } from "../notes/NotesView";
 import { PeekPanel } from "../notes/PeekPanel";
 import { LinkPreview } from "../notes/LinkPreview";
 import { QuickSwitcher } from "../notes/QuickSwitcher";
-import { closeTab, createNote, dirOf, flushNotes, navigateHistory, openDoc, useNotes } from "../notes/store";
+import { closeTab, createNote, dirOf, openDoc, useNotes } from "../notes/store";
+import { saveAndQuit } from "../lib/quit";
+import { navigate, startNavHistory } from "./navHistory";
 import { openSearch } from "../notes/nav";
 
 /** Keeps the player window in sync with the dungeon and records its viewport. */
@@ -103,6 +104,34 @@ function useTurnKeys() {
   }, []);
 }
 
+/**
+ * Global back/forward through what the DM looked at, in every view: ⌘⌥← / ⌘⌥→ (Ctrl+Alt on
+ * Windows) and the mouse's back/forward buttons. Works while typing too (capture phase).
+ */
+function useNavKeys() {
+  useEffect(() => {
+    const stop = startNavHistory();
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.altKey || e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      navigate(e.key === "ArrowLeft" ? "back" : "forward");
+    };
+    const onMouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      navigate(e.button === 3 ? "back" : "forward");
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mouseup", onMouse);
+    return () => {
+      stop();
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mouseup", onMouse);
+    };
+  }, []);
+}
+
 /** Notes shortcuts (Obsidian-like). */
 function useNotesKeys() {
   useEffect(() => {
@@ -135,9 +164,6 @@ function useNotesKeys() {
         e.preventDefault();
         const active = notes.tabs.find((t) => t.id === notes.activeTab)?.doc;
         void createNote(active?.kind === "note" ? dirOf(active.path) : "").then((path) => openDoc({ kind: "note", path }));
-      } else if (notes.mainView === "notes" && mod && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        e.preventDefault();
-        navigateHistory(e.key === "ArrowLeft" ? "back" : "forward");
       } else if (mod && !e.shiftKey && key === "f") {
         // ⌘F outside an editor: search in the open note / peek.
         if ((e.target as HTMLElement).closest?.(".cm-editor")) return;
@@ -187,6 +213,17 @@ function useSelectionGuard() {
   );
 }
 
+/** Shown only when quitting has to wait for saves still being written. */
+function QuitOverlay() {
+  const quitting = useUi((s) => s.quitting);
+  if (!quitting) return null;
+  return (
+    <div className="quit-overlay">
+      <div className="quit-box">Saving your changes… Dungeon DM will close in a moment.</div>
+    </div>
+  );
+}
+
 export function DmApp() {
   const dir = useUi((s) => s.dungeonDir);
   const dungeon = useDoc((s) => s.dungeon);
@@ -195,6 +232,7 @@ export function DmApp() {
   usePlayerSync();
   useUndoKeys();
   useNotesKeys();
+  useNavKeys();
   useTurnKeys();
   useSelectionGuard();
   useSfxTriggers();
@@ -202,13 +240,17 @@ export function DmApp() {
   useEffect(() => void usePrefs.getState().load(), []);
   const mainView = useNotes((s) => s.mainView);
 
-  // Save pending changes before the window closes.
+  // Closing the window or ⌘Q: finish pending saves first, then quit.
   useEffect(() => {
-    const p = getCurrentWindow().onCloseRequested(async () => {
-      await flush();
-      await flushNotes();
+    const closing = getCurrentWindow().onCloseRequested((e) => {
+      e.preventDefault();
+      void saveAndQuit();
     });
-    return () => void p.then((f) => f());
+    const quitting = listen("app:quit-requested", () => void saveAndQuit());
+    return () => {
+      void closing.then((f) => f());
+      void quitting.then((f) => f());
+    };
   }, []);
 
   useEffect(() => {
@@ -220,6 +262,7 @@ export function DmApp() {
     return (
       <>
         <StartScreen />
+        <QuitOverlay />
         <ConfirmHost />
         <Toast />
       </>
@@ -271,6 +314,7 @@ export function DmApp() {
       )}
       <QuickSwitcher />
       <Dialogs />
+      <QuitOverlay />
       <ConfirmHost />
       <Toast />
     </div>

@@ -11,7 +11,7 @@ import { editorContext, type EditorContext } from "./context";
 import { lineDirection, linkClicks, livePreview } from "./livePreview";
 import { tablePreview } from "./tables";
 import { headingFolding } from "./folding";
-import { formattingKeymap, imagePaste, wikiLinkCompletion } from "./commands";
+import { formattingKeymap, imagePaste, lineEdgeKeymap, wikiLinkCompletion } from "./commands";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading, fontWeight: "700" },
@@ -54,6 +54,7 @@ export function markdownEditorExtensions({ context, placeholder, extra = [] }: E
     imagePaste,
     placeholder ? placeholderExt(placeholder) : [],
     keymap.of([
+      ...lineEdgeKeymap,
       ...formattingKeymap,
       ...completionKeymap,
       ...searchKeymap,

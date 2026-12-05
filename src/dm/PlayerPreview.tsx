@@ -101,6 +101,7 @@ export function PlayerPreview() {
           ▁
         </button>
       </div>
+      <PlayerControls />
       {prefs.brightnessOpen && <BrightnessRow value={data.brightness} />}
       <div className="preview-body" style={{ height, filter: brightnessFilter(data.brightness) }}>
         {vp ? (
@@ -133,6 +134,56 @@ export function PlayerPreview() {
           resizing.current = { startX: e.clientX, startW: prefs.width };
         }}
       />
+    </div>
+  );
+}
+
+/** What the player window shows: blackout, whole level, rotation, compass, handout. */
+function PlayerControls() {
+  const blackout = useSession((s) => s.blackout);
+  const rotation = useSession((s) => s.rotation);
+  const compass = useSession((s) => s.compass);
+  const handout = useSession((s) => s.handout);
+  const session = useSession.getState;
+
+  const showWholeLevel = () => {
+    const dungeon = useDoc.getState().dungeon;
+    const levelId = session().playerLevelId ?? useUi.getState().currentLevelId;
+    const level = dungeon?.levels.find((l) => l.id === levelId);
+    if (!level || !level.rooms.some((r) => r.playerKnown)) {
+      useUi.getState().showToast(`Nothing is revealed on ${level?.name ?? "this level"} yet.`);
+      return;
+    }
+    session().showWholeLevel(level.id);
+  };
+
+  return (
+    <div className="preview-controls" role="group" aria-label="Player window">
+      <button
+        className={blackout ? "danger-on" : ""}
+        onClick={() => session().setBlackout(!blackout)}
+        title={blackout ? "The player window is black — click to show the map again" : "Black out the player window"}
+      >
+        {blackout ? "◼ Blacked out" : "◼ Blackout"}
+      </button>
+      <button onClick={showWholeLevel} title="Zoom the player window out to everything revealed on the players' current level (clears the focused room)">
+        ⤢ Whole level
+      </button>
+      <button onClick={() => session().toggleRotation()} title={rotation === 0 ? "Rotate the player view 90° clockwise" : "Rotate the player view back"}>
+        {rotation === 0 ? "⟳ Rotate" : "⟲ Unrotate"}
+      </button>
+      <button
+        className={compass ? "active" : ""}
+        onClick={() => session().setCompass(!compass)}
+        title={compass ? "Hide the compass on the player window" : "Show a compass on the player window"}
+      >
+        🧭 Compass
+      </button>
+      {handout && (
+        <button className="danger-on" onClick={() => session().showHandout(null)} title="The players see an image — click to go back to the map">
+          🖼 Hide handout
+        </button>
+      )}
     </div>
   );
 }

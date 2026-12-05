@@ -5,6 +5,7 @@ import { useSession } from "../store/session";
 import { useUi, type DrawTool } from "../store/ui";
 import { backend, type MonitorInfo, type Settings } from "../lib/backend";
 import { closeDungeon } from "../lib/dungeonIO";
+import { navigate, useNav } from "./navHistory";
 import { confirmAsync, Dropdown } from "../components/ui";
 import type { EntityKind } from "../types";
 import { openDoc, useNotes, type MainView } from "../notes/store";
@@ -201,72 +202,55 @@ function WindowsMenu() {
   );
 }
 
-/** DM controls for what the player window shows. */
-function PlayerControls() {
+/**
+ * The player controls live in the player-view preview (bottom left of the Dungeon view). The
+ * toolbar only warns, from every view, when the players see something unusual.
+ */
+function PlayerAlerts() {
   const blackout = useSession((s) => s.blackout);
-  const rotation = useSession((s) => s.rotation);
-  const compass = useSession((s) => s.compass);
   const handout = useSession((s) => s.handout);
-  const session = useSession.getState;
-
-  const showWholeLevel = () => {
-    const dungeon = useDoc.getState().dungeon;
-    const levelId = session().playerLevelId ?? useUi.getState().currentLevelId;
-    const level = dungeon?.levels.find((l) => l.id === levelId);
-    if (!level || !level.rooms.some((r) => r.playerKnown)) {
-      useUi.getState().showToast(`Nothing is revealed on ${level?.name ?? "this level"} yet.`);
-      return;
-    }
-    session().showWholeLevel(level.id);
-  };
-
+  if (!blackout && !handout) return null;
   return (
-    <div className="tb-group" role="group" aria-label="Player window">
-      <span className="tb-group-label">Players</span>
-      <button
-        className={`tb-btn ${blackout ? "danger-on" : ""}`}
-        onClick={() => session().setBlackout(!blackout)}
-        title={blackout ? "The player window is black — click to show the map again" : "Black out the player window"}
-      >
-        {blackout ? "◼ Blacked out" : "◼ Blackout"}
-      </button>
-      <button
-        className="tb-btn"
-        onClick={showWholeLevel}
-        title="Zoom the player window out to everything revealed on the players' current level (clears the focused room)"
-      >
-        ⤢ Whole level
-      </button>
-      <button
-        className="tb-btn"
-        onClick={() => session().toggleRotation()}
-        title={rotation === 0 ? "Rotate the player view 90° clockwise" : "Rotate the player view back"}
-      >
-        {rotation === 0 ? "⟳ Rotate" : "⟲ Rotate back"}
-      </button>
-      <button
-        className={`tb-btn ${compass ? "active" : ""}`}
-        onClick={() => session().setCompass(!compass)}
-        title={compass ? "Hide the compass on the player window" : "Show a compass on the player window"}
-      >
-        🧭 Compass
-      </button>
+    <>
+      {blackout && (
+        <button className="tb-btn danger-on" onClick={() => useSession.getState().setBlackout(false)} title="The player window is black — click to show the map again">
+          ◼ Blacked out
+        </button>
+      )}
       {handout && (
-        <button className="tb-btn danger-on" onClick={() => session().showHandout(null)} title="The players see an image — click to go back to the map">
+        <button className="tb-btn danger-on" onClick={() => useSession.getState().showHandout(null)} title="The players see an image — click to go back to the map">
           🖼 Hide handout
         </button>
       )}
-    </div>
+      <span className="tb-sep" />
+    </>
   );
 }
 
+/** Saving happens silently in the background; only a failure is shown. */
 function SaveStatus() {
   const status = useUi((s) => s.saveStatus);
   const error = useUi((s) => s.saveError);
-  const label = status === "saving" ? "Saving…" : status === "error" ? "⚠ Save failed" : "✓";
+  if (status !== "error") return null;
   return (
-    <span className={`save-status ${status}`} title={error ?? "Saved — every change is saved automatically"}>
-      {label}
+    <span className="save-status error" title={error ?? "Saving failed"}>
+      ⚠ Save failed
+    </span>
+  );
+}
+
+/** Back / forward through what you looked at, across all views. */
+function NavButtons() {
+  const canBack = useNav((s) => s.stack.back.length > 0);
+  const canForward = useNav((s) => s.stack.forward.length > 0);
+  return (
+    <span className="nav-buttons">
+      <button className="tb-btn nav-btn" disabled={!canBack} onClick={() => navigate("back")} title="Back (⌘⌥← or the mouse's back button)">
+        ←
+      </button>
+      <button className="tb-btn nav-btn" disabled={!canForward} onClick={() => navigate("forward")} title="Forward (⌘⌥→)">
+        →
+      </button>
     </span>
   );
 }
@@ -308,6 +292,7 @@ export function Toolbar() {
           </>
         )}
       </Dropdown>
+      <NavButtons />
       <div className="view-switch" role="tablist">
         <button className={mainView === "dungeon" ? "on" : ""} onClick={() => setView("dungeon")} title="Map and rooms (⌘1)">
           🗺 <span className="vs-label">Dungeon</span>
@@ -344,8 +329,7 @@ export function Toolbar() {
       )}
 
       <span className="grow" />
-      <PlayerControls />
-      <span className="tb-sep" />
+      <PlayerAlerts />
       <button className="tb-btn" disabled={!canUndo} onClick={undo} title="Undo (Ctrl/⌘+Z)">
         ↶
       </button>

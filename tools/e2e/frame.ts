@@ -65,6 +65,8 @@ mockIPC(async (cmd, args: any) => {
     case "read_text":
       return fs.dungeon[args.path] ?? null;
     case "save_files":
+      // Drivers can make saving slow (e.g. to test quitting while a save is running).
+      if (top.__saveDelayMs) await new Promise((r) => setTimeout(r, top.__saveDelayMs));
       top.__saved.push(args.writes);
       for (const [p, c] of Object.entries(args.writes as Record<string, string>)) {
         fs.dungeon[p] = c;
@@ -86,6 +88,9 @@ mockIPC(async (cmd, args: any) => {
       await new Promise((r) => setTimeout(r, 400));
       return `code=fakecode&state=${state}`;
     }
+    case "quit_app":
+      top.__quit = (top.__quit ?? 0) + 1;
+      return null;
     case "open_spotify":
       top.__fake.devices.push({ id: "mac", name: "MacBook", type: "Computer", is_active: false, volume_percent: 60, supports_volume: true });
       return null;

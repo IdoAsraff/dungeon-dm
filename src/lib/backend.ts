@@ -52,6 +52,8 @@ export const backend = {
     invoke<void>("assign_monitor", { label, monitor }),
   setPlayerFullscreen: (on: boolean) => invoke<void>("set_player_fullscreen", { on }),
   showPlayerWindow: () => invoke<void>("show_player_window"),
+  /** Exits the app (after the DM window saved everything). */
+  quitApp: () => invoke<void>("quit_app"),
 };
 
 const joinPath = (dir: string, rel: string) => `${dir.replace(/[\\/]+$/, "")}/${rel}`;

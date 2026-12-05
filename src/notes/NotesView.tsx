@@ -5,7 +5,7 @@ import { FileTree, RenameInput } from "./FileTree";
 import { LevelDocEditor, NoteEditor } from "./editors";
 import { SearchPanel } from "./SearchPanel";
 import { backlinksTo, docTitle, type Backlink } from "./links";
-import { closeTab, createNote, docKey, navigateHistory, nameOf, openDoc, useNotes, type DocRef } from "./store";
+import { closeTab, createNote, docKey, nameOf, openDoc, useNotes, type DocRef } from "./store";
 import { fieldKey } from "./sources";
 import type { Origin } from "./nav";
 import { SrdDocView } from "../rules/StatblockView";
@@ -95,15 +95,8 @@ function TabBar() {
   const activeTab = useNotes((s) => s.activeTab);
   useDoc((s) => s.dungeon?.levels); // level names in tab titles
   useNotes((s) => s.files);
-  const tab = tabs.find((t) => t.id === activeTab);
   return (
     <div className="note-tabs">
-      <button className="icon-btn" disabled={!tab?.back.length} onClick={() => navigateHistory("back")} title="Back (⌘⌥←)">
-        ←
-      </button>
-      <button className="icon-btn" disabled={!tab?.forward.length} onClick={() => navigateHistory("forward")} title="Forward (⌘⌥→)">
-        →
-      </button>
       <div className="note-tabs-scroll">
         {tabs.map((t) => (
           <div

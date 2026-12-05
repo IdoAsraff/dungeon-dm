@@ -14,8 +14,6 @@ export type DocRef = { kind: "note"; path: string } | { kind: "level"; levelId: 
 export interface Tab {
   id: string;
   doc: DocRef;
-  back: DocRef[];
-  forward: DocRef[];
 }
 
 /** Where to scroll after opening a document. */
@@ -95,12 +93,24 @@ const patch = (p: Partial<NotesState>) => useNotes.getState().set(p);
 const SAVE_MS = 400;
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
 let saving: Promise<void> = Promise.resolve();
+let notesInFlight = 0;
 
 function writeNote(path: string) {
   const { dir, files } = get();
   if (!dir || files[path] === undefined) return;
   const content = files[path];
-  saving = saving.then(() => backend.saveFiles(dir, { [`notes/${path}`]: content }, []).catch((e) => console.error("note save failed", e)));
+  notesInFlight++;
+  saving = saving.then(() =>
+    backend
+      .saveFiles(dir, { [`notes/${path}`]: content }, [])
+      .catch((e) => console.error("note save failed", e))
+      .finally(() => notesInFlight--),
+  );
+}
+
+/** Note edits are waiting to be written (or being written right now). */
+export function hasPendingNotes(): boolean {
+  return pending.size > 0 || notesInFlight > 0;
 }
 
 export function setNoteContent(path: string, content: string) {
@@ -179,7 +189,7 @@ export async function loadNotes(dir: string) {
   if (ws) {
     try {
       const w = JSON.parse(ws);
-      tabs = (w.tabs ?? []).map((t: { doc: DocRef }) => ({ id: newTabId(), doc: t.doc, back: [], forward: [] }));
+      tabs = (w.tabs ?? []).map((t: { doc: DocRef }) => ({ id: newTabId(), doc: t.doc }));
       activeTab = tabs[w.activeTab]?.id ?? tabs[0]?.id ?? null;
       expanded = Array.isArray(w.expanded) ? w.expanded : [];
       folds = w.folds && typeof w.folds === "object" ? w.folds : {};
@@ -215,6 +225,9 @@ export function resetNotes() {
 
 // ---- tabs & navigation -----------------------------------------------------------------
 
+/** Called after a note/folder moved, with a function that rewrites old references. */
+export const pathMovedListeners = new Set<(remap: (d: DocRef) => DocRef) => void>();
+
 export function openDoc(doc: DocRef, opts: { newTab?: boolean; reveal?: Omit<Reveal, "nonce"> } = {}) {
   const s = get();
   const key = docKey(doc);
@@ -225,13 +238,12 @@ export function openDoc(doc: DocRef, opts: { newTab?: boolean; reveal?: Omit<Rev
   if (existing && (opts.newTab || !current || docKey(current.doc) !== key)) {
     activeTab = existing.id;
   } else if (opts.newTab || !current) {
-    const tab: Tab = { id: newTabId(), doc, back: [], forward: [] };
+    const tab: Tab = { id: newTabId(), doc };
     const idx = current ? tabs.indexOf(current) + 1 : tabs.length;
     tabs = [...tabs.slice(0, idx), tab, ...tabs.slice(idx)];
     activeTab = tab.id;
   } else if (docKey(current.doc) !== key) {
-    const tab = { ...current, doc, back: [...current.back, current.doc], forward: [] };
-    tabs = tabs.map((t) => (t.id === current.id ? tab : t));
+    tabs = tabs.map((t) => (t.id === current.id ? { ...current, doc } : t));
   }
   const reveal = opts.reveal ? { ...s.reveal, [key]: { ...opts.reveal, nonce: Date.now() + Math.random() } } : s.reveal;
   patch({ tabs, activeTab, reveal, mainView: "notes" });
@@ -246,19 +258,19 @@ export function closeTab(id: string) {
   patch({ tabs, activeTab });
 }
 
-export function navigateHistory(direction: "back" | "forward") {
+/**
+ * Shows `doc` in the tab `tabId` (back/forward navigation). If that tab was closed, the
+ * document opens like a normal link would.
+ */
+export function showDocInTab(tabId: string | null, doc: DocRef) {
   const s = get();
-  const tab = s.tabs.find((t) => t.id === s.activeTab);
-  if (!tab) return;
-  if (direction === "back" && tab.back.length) {
-    const doc = tab.back[tab.back.length - 1];
-    const next = { ...tab, doc, back: tab.back.slice(0, -1), forward: [tab.doc, ...tab.forward] };
-    patch({ tabs: s.tabs.map((t) => (t.id === tab.id ? next : t)) });
-  } else if (direction === "forward" && tab.forward.length) {
-    const doc = tab.forward[0];
-    const next = { ...tab, doc, back: [...tab.back, tab.doc], forward: tab.forward.slice(1) };
-    patch({ tabs: s.tabs.map((t) => (t.id === tab.id ? next : t)) });
+  const tab = s.tabs.find((t) => t.id === tabId);
+  if (!tab) {
+    openDoc(doc);
+    return;
   }
+  const tabs = docKey(tab.doc) === docKey(doc) ? s.tabs : s.tabs.map((t) => (t.id === tab.id ? { ...t, doc } : t));
+  patch({ tabs, activeTab: tab.id, mainView: "notes" });
 }
 
 export function setFolds(doc: DocRef, headings: string[]) {
@@ -364,12 +376,7 @@ export async function movePath(from: string, to: string) {
   const folders = cur.folders.map((f) => remapPath(f, from, to) ?? f).sort();
   const attachments = cur.attachments.map((f) => remapPath(f, from, to) ?? f);
   const expanded = cur.expanded.map((f) => remapPath(f, from, to) ?? f);
-  const tabs = cur.tabs.map((t) => ({
-    ...t,
-    doc: remapDoc(t.doc, from, to),
-    back: t.back.map((d) => remapDoc(d, from, to)),
-    forward: t.forward.map((d) => remapDoc(d, from, to)),
-  }));
+  const tabs = cur.tabs.map((t) => ({ ...t, doc: remapDoc(t.doc, from, to) }));
   const folds: Record<string, string[]> = {};
   for (const [k, v] of Object.entries(cur.folds)) {
     const np = k.startsWith("note:") ? remapPath(k.slice(5), from, to) : null;
@@ -377,8 +384,9 @@ export async function movePath(from: string, to: string) {
   }
   const peek = cur.peek ? remapDoc(cur.peek, from, to) : null;
   patch({ files, folders, attachments, expanded, tabs, folds, peek, indexVersion: cur.indexVersion + 1 });
-  // Combatants linked to a moved stat block follow it.
+  // Combatants linked to a moved stat block follow it, and so does the back/forward history.
   useSession.getState().remapStats(from, to);
+  for (const f of pathMovedListeners) f((d) => remapDoc(d, from, to));
 }
 
 /** Moves a note or folder to notes/.trash and closes affected tabs. */

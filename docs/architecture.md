@@ -62,7 +62,12 @@ A dungeon is a folder (layout in the README's *Dungeon format*). The flow:
    atomically and refuses paths outside the folder.
 5. Notes are saved separately by `src/notes/store.ts` (`setNoteContent` → debounced write of
    that one file). Note moves/renames/trash go through dedicated Rust commands.
-6. On window close, `flush()` and `flushNotes()` run.
+6. **Quitting** (closing the DM window, ⌘Q): `saveAndQuit()` in `src/lib/quit.ts` flushes both
+   savers, shows a "Saving your changes…" overlay only if that takes over 150ms
+   (`hasPendingSave()` / `hasPendingNotes()`), asks before quitting if a save failed, then calls
+   the `quit_app` command. In Rust, `RunEvent::ExitRequested` is blocked until then (it emits
+   `app:quit-requested` to the DM window; after 20s it quits anyway). Saving is otherwise
+   silent: the toolbar only shows "⚠ Save failed".
 
 Markdown in memory refers to images **relative to the dungeon root** (`assets/x.png`). On disk it
 is relative to the file itself (`src/lib/markdownPaths.ts` converts), so the files also work in
@@ -84,12 +89,14 @@ other markdown apps.
   once. Players can still pan and zoom themselves.
 - Pings use a separate `dm:ping` event (not part of `PlayerData`).
 - `PlayerPreview` (DM window, bottom left) renders the same `PlayerMapView` component from
-  the same data, so it looks exactly like the TV.
+  the same data, so it looks exactly like the TV. Its header row also holds **all the player
+  window controls** (blackout, whole level, rotate, compass, brightness, hide handout). The
+  toolbar only shows a red chip while a blackout or handout is active.
 
 ## The DM window
 
-`DmApp.tsx` sets up global hooks (player sync, undo keys, ⌘1–4 view keys, ⌘J turns, sound
-triggers, the music lifecycle) and renders:
+`DmApp.tsx` sets up global hooks (player sync, undo keys, ⌘1–4 view keys, ⌘J turns,
+back/forward, sound triggers, the music lifecycle) and renders:
 
 - `Toolbar` (top). One row, full at 1400px. See the toolbar rule in `CLAUDE.md`.
 - **Dungeon view** (`.dm-main`): `DmMap` (Konva canvas: drawing, selection, shape editing,
@@ -101,6 +108,15 @@ triggers, the music lifecycle) and renders:
 The Dungeon and Notes views stay mounted and are hidden with `display:none`, so map and editor
 state survives switching. **Some components exist twice in the DOM** (`CombatPanel`), so e2e
 selectors must be scoped (`.dm-main ...`, `.combat-view ...`).
+
+**Back / forward** is global, not per view. `src/lib/navStack.ts` (pure, unit-tested) keeps the
+stacks of `NavLocation`s: per view, *what is selected or inspected* (dungeon: level + selection
++ peek; notes: tab + document; music: open list or search; combat: inspector target).
+`src/dm/navHistory.ts` subscribes to those store fields, records each change once per tick,
+and on back/forward restores only those fields (`apply`) and skips places that no longer
+exist. To make something new a history step, add it to `NavLocation` (key, emptiness,
+`currentLocation`, `apply`, `locationExists`) and subscribe to its field in
+`startNavHistory`. Map zoom, playback, HP etc. deliberately aren't steps.
 
 Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` + `ConfirmHost`,
 `Toast` (`useUi.getState().showToast(text)`), `MarkdownEditor`, and `useResizableWidth`
@@ -120,6 +136,10 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 - **Documents** (`DocRef`): a note (`notes/<path>.md`), a **level document** (generated from a
   level; `src/notes/levelDoc.ts` keeps the headings fixed and writes edits back into room/level
   fields), or an **SRD** page (read-only, `src/rules`).
+- ⌘←/⌘→ and Home/End are `lineEdgeKeymap` (`src/editor/commands.ts`): *logical* line start/end
+  by the line's direction (CodeMirror's default goes to the *visual* edge, which in a Hebrew
+  line ending with an English word or a link is in the middle of the line). Wrapped lines go to
+  the end of the screen row.
 - **Every markdown text box** in the app (room texts, door/object descriptions, notes) is
   CodeMirror 6 with the same setup (`src/editor/setup.ts`). Live preview decorations are in
   `livePreview.ts`, tables in `tables.ts` (a block widget replaces the table's lines, so it

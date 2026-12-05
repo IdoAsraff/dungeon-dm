@@ -15,6 +15,7 @@ let dir: string | null = null;
 let lastSaved: FileMap = {};
 let timer: ReturnType<typeof setTimeout> | null = null;
 let chain: Promise<void> = Promise.resolve();
+let inFlight = 0;
 let unsubscribers: (() => void)[] = [];
 
 function currentFiles(): FileMap | null {
@@ -45,6 +46,7 @@ export function flush(): Promise<void> {
       useUi.getState().set({ saveStatus: "saved", saveError: null });
       return;
     }
+    inFlight++;
     try {
       await backend.saveFiles(target, writes, deletes);
       if (dir === target) lastSaved = next;
@@ -52,9 +54,16 @@ export function flush(): Promise<void> {
     } catch (e) {
       console.error("save failed", e);
       useUi.getState().set({ saveStatus: "error", saveError: String(e) });
+    } finally {
+      inFlight--;
     }
   });
   return chain;
+}
+
+/** Changes are waiting to be written (or being written right now). */
+export function hasPendingSave(): boolean {
+  return timer !== null || inFlight > 0;
 }
 
 /**
