@@ -119,7 +119,8 @@ Notes and gotchas:
   `tools/e2e/frame.ts`.
 - **Music store from a driver.** `await import("/src/music/store.ts")` inside `h.dm(...)` is
   the app's own module (Vite serves one instance): read `useMusic.getState()` or
-  `audioEngine()` (see `tools/e2e/music.mjs`).
+  `audioEngine()` (see `tools/e2e/music.mjs`). After Vite hot-reloads a module the app uses a new
+  copy (`?t=…`) and the driver's import gets a stale one: restart Vite after editing `src/`.
 - **Sound.** Headless Chrome plays the generated tones silently (`--autoplay-policy` is set),
   so playheads move. Sound effects (WebAudio) are tested with unit tests.
 - **Toolbar width.** To check the toolbar still fits one row, compare

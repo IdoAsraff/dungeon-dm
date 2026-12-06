@@ -79,14 +79,11 @@ function AmbienceRow({ t, open, openName, inPlaylist }: { t: TrackRef; open: Pla
           <i />
         </span>
       ) : (
-        <DownloadBadge t={t} compact />
+        <DownloadBadge t={t} />
       )}
-      <span className="amb-text">
-        <span className="ellipsis amb-title" dir="auto">
-          {on && <Bars />}
-          {t.title}
-        </span>
-        <span className="muted ellipsis amb-source">{t.artist && t.artist !== sourceName(t) ? `${t.artist} · ${sourceName(t)}` : sourceName(t)}</span>
+      <span className="amb-text ellipsis amb-title" dir="auto" title={`${t.title} · ${t.artist && t.artist !== sourceName(t) ? `${t.artist}, ` : ""}${sourceName(t)}`}>
+        {on && <Bars />}
+        {t.title}
       </span>
       <LevelButtons t={t} />
       <span className="amb-actions" onClick={(e) => e.stopPropagation()}>
@@ -106,18 +103,18 @@ function AmbienceRow({ t, open, openName, inPlaylist }: { t: TrackRef; open: Pla
             <>
               {!saved && (
                 <button className="menu-item" onClick={() => (close(), saveAmbience(t))}>
-                  ☆ Save to my ambiences
+                  ☆ Save
                 </button>
               )}
               <button className="menu-item" onClick={() => (close(), copyLink(ambienceMarkdown(t.title, t.id)))}>
-                🔗 Copy link for notes
+                🔗 Copy link
               </button>
               <button className="menu-item" onClick={() => (close(), flipRole(t))}>
-                ♪ Use as music instead
+                ♪ Make it music
               </button>
               {saved && (
                 <button className="menu-item danger" onClick={() => (close(), void unsave())}>
-                  ✕ Remove from my ambiences
+                  ✕ Unsave
                 </button>
               )}
             </>
@@ -133,7 +130,7 @@ function PlayingStrip() {
   return (
     <div className={`amb-playing ${ambiences.length ? "" : "empty"}`}>
       <div className="amb-playing-head">
-        <span className="music-section-title">Playing now</span>
+        <span className="music-section-title">Playing</span>
         <button className="clear-all" disabled={!ambiences.length} title="Turn off every ambience" onClick={clearAmbiences}>
           Clear all
         </button>
@@ -153,7 +150,7 @@ function PlayingStrip() {
           ))}
         </div>
       ) : (
-        <p className="muted small">No ambiences playing.</p>
+        <p className="muted small">—</p>
       )}
     </div>
   );
@@ -186,27 +183,25 @@ export function AmbiencePanel() {
               </span>
               {mine.length > 0 && (
                 <button className="link-btn" title="Turn on every ambience of this playlist" onClick={() => turnOnAmbiences(mine)}>
-                  Turn all on
+                  ▶ All
                 </button>
               )}
             </header>
             {mine.map((a) => (
               <AmbienceRow key={a.id} t={a} open={key} openName={playlist.name} inPlaylist />
             ))}
-            {!mine.length && <p className="hint">Add ambiences to this playlist with ＋ on the saved ones below, or from search.</p>}
+            {!mine.length && <p className="hint">＋ from below or from search.</p>}
           </section>
         )}
         <section className="amb-section">
           <header>
-            <span className="music-section-title">{playlist ? "Other saved ambiences" : "Saved ambiences"}</span>
+            <span className="music-section-title">Saved</span>
           </header>
           {others.map((a) => (
             <AmbienceRow key={a.id} t={a} open={key} openName={playlist?.name ?? null} inPlaylist={false} />
           ))}
           {!saved.length && (
-            <p className="hint">
-              Search with the <b>🌧 Ambience</b> filter, ▶ to preview, then ☆ to save one here. Saved ambiences are kept for every dungeon and loop until you turn them off.
-            </p>
+            <p className="hint">☆ an ambience in search to keep it here.</p>
           )}
         </section>
       </div>

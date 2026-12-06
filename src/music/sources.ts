@@ -92,7 +92,7 @@ export async function searchFreesound(q: string, key: string): Promise<Track[]> 
   } catch {
     throw new FreesoundError("Freesound can't be reached (offline?).");
   }
-  if (res.status === 401 || res.status === 403) throw new FreesoundError("Freesound didn't accept the key. Check it in ⚙ Sources & storage.");
+  if (res.status === 401 || res.status === 403) throw new FreesoundError("Freesound didn't accept the key. Check it in ⚙.");
   if (!res.ok) throw new FreesoundError(`Freesound search failed (HTTP ${res.status}).`);
   return fromFreesound(await res.json());
 }

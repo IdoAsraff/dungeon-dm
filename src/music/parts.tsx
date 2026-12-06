@@ -50,14 +50,15 @@ export function RoleChip({ t }: { t: TrackRef }) {
         flipRole(t);
       }}
     >
-      {role === "music" ? "♪ Music" : "🌧 Ambience"}
+      <span className="rc-now">{role === "music" ? "♪" : "🌧"}</span>
+      <span className="rc-swap">⇄ {role === "music" ? "🌧" : "♪"}</span>
       {changed && <span className="role-dot" />}
     </button>
   );
 }
 
 /** Download state of a track: nothing when downloaded, progress, or a ⬇ / ⚠ button. */
-export function DownloadBadge({ t, compact }: { t: TrackRef; compact?: boolean }) {
+export function DownloadBadge({ t }: { t: TrackRef }) {
   const cached = useDownloads((s) => !!s.cached[t.id]);
   const pending = useDownloads((s) => (t.id in s.pending ? s.pending[t.id] : undefined));
   const failed = useDownloads((s) => s.failed[t.id]);
@@ -67,7 +68,6 @@ export function DownloadBadge({ t, compact }: { t: TrackRef; compact?: boolean }
     return (
       <span className="dl-badge running" title={f === null ? "Waiting to download" : `Downloading… ${Math.round(f * 100)}%`}>
         <span className="dl-ring" style={{ ["--p" as string]: `${Math.round((f ?? 0) * 100)}%` }} />
-        {!compact && <span>{f === null ? "queued" : `${Math.round(f * 100)}%`}</span>}
       </span>
     );
   }
@@ -81,7 +81,6 @@ export function DownloadBadge({ t, compact }: { t: TrackRef; compact?: boolean }
       }}
     >
       {failed ? "⚠" : "⬇"}
-      {!compact && <span>{failed ? "retry" : "download"}</span>}
     </button>
   );
 }
@@ -123,12 +122,12 @@ export function AddToPlaylist({ t, label = "＋" }: { t: TrackRef; label?: React
           <div className="music-picker-list">
             <PlaylistPicks list={dungeonLists} scope="dungeon" onPick={(k) => (addToPlaylist(k, t), close())} />
             <PlaylistPicks list={general} scope="global" onPick={(k) => (addToPlaylist(k, t), close())} />
-            {!dungeonLists.length && !general.length && <div className="menu-empty">No playlists yet. Make one:</div>}
+            {!dungeonLists.length && !general.length && <div className="menu-empty">No playlists yet.</div>}
           </div>
           <div className="music-picker-new">
             <input
               dir="auto"
-              placeholder="New playlist name"
+              placeholder="New playlist…"
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && create(hasDungeon ? "dungeon" : "global", close)}
@@ -136,7 +135,7 @@ export function AddToPlaylist({ t, label = "＋" }: { t: TrackRef; label?: React
             <div className="row">
               {hasDungeon && (
                 <button onClick={() => create("dungeon", close)} title="A new playlist saved with this dungeon">
-                  ＋ This dungeon
+                  ＋ Dungeon
                 </button>
               )}
               <button onClick={() => create("global", close)} title="A new playlist available in every dungeon">

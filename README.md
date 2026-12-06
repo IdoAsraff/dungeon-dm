@@ -261,10 +261,11 @@ app (no Spotify, no account). It has three columns: playlists on the left, searc
 open playlist in the middle, and **🌧 Ambiences** on the right.
 
 - **Music and ambiences.** One music track plays at a time (switching crossfades, see
-  the transition menu: *Immediate cut*, *Short* or *Slow crossfade*). Ambiences (rain,
+  the transition menu: *Cut*, *Fade* or *Slow fade*). Ambiences (rain,
   fire, a cave, a crowd…) are layered under it: up to 8 at once, each looping until you
-  turn it off. Every track has a **♪ Music** / **🌧 Ambience** label from its source;
-  clicking the label switches it (a dashed outline shows you changed it).
+  turn it off. Every track has a **♪** / **🌧** label from its source; clicking it
+  switches the track between music and ambience (hover shows ⇄; a dashed outline shows you
+  changed it).
 - **Search** (the box at the top) covers [Tabletop Audio](https://tabletopaudio.com)
   (500+ ten-minute ambiences and mood tracks) and [Incompetech](https://incompetech.com)
   (Kevin MacLeod, 1,400+ tracks) by title, tags, mood, instruments and description;
@@ -275,33 +276,33 @@ open playlist in the middle, and **🌧 Ambiences** on the right.
 - **Playing from search.** ▶ on music plays it straight from the internet. ▶ on an
   ambience **previews** it: a 🌧 Preview bar appears above the player bar (with a
   scrubber), the music keeps playing, it plays once, and only one preview plays at a
-  time. **☆ Save & loop** (or ☆ on its row) saves it: once it is downloaded it becomes
+  time. **☆ Save** in that bar (or ☆ on its row) saves it: once it is downloaded it becomes
   a looping ambience, continuing from where the preview was.
-- **Ambiences column.** **Playing now** lists what is on, with ✕ and **Clear all**.
+- **Ambiences column.** **Playing** lists what is on, with ✕ and **Clear all**.
   Below are your saved ambiences (one list for every dungeon, drag to reorder): click a
   row to turn it on or off; **I / II / III** set its volume (low / medium / high); ⋯ has
-  *Copy link for notes*, *Use as music instead* and *Remove from my ambiences*.
+  *Copy link*, *Make it music* and *Unsave*.
 - **Playlists.** **This dungeon** (the list is saved in `dungeon.json`) and **General**
   (every dungeon, kept in this computer's settings); ＋ makes one. ＋ on any track adds it
   to a playlist (or a new one). Playlists hold music and ambiences: opening one shows its
   music in the middle (drag to reorder, ✕ to remove, 🔗 copies a link to one track) and
   highlights its ambiences at the top of the Ambiences column, where ＋ / ✕ add or remove
-  them and **Turn all on** starts them all. Opening or playing a playlist never turns
+  them and **▶ All** turns them all on. Opening or playing a playlist never turns
   ambiences on by itself. Double-click a playlist's name (or ⋯) to rename, move it
   between This dungeon and General, copy its link, or delete it.
 - **Offline.** Playlist tracks and saved ambiences are downloaded to this computer (the
   app's own folder, never into the dungeon, so git stays small). A playlist plays its
   downloaded tracks and skips the ones still downloading; on another computer, open the
-  playlist and click **⬇ Download N missing**. Only search results stream.
+  playlist and click **⬇ N** (the number of missing tracks). Only search results stream.
 - **Player bar** (bottom): shuffle, previous (or back to the start), play/pause, next,
   repeat (playlist → track → off), seek, the music volume ♪, the ambience volume 🌧 and
   the transition. If a site can't be streamed, the track is downloaded and then played.
 - **Toolbar.** While a track is loaded, the 🎵 tab shows its name with ⏸ and ⏭, and
   🌧*N* while ambiences are on, on every view.
-- **⚙ Sources & storage** (next to the search box): your **Freesound key** (log in at
+- **⚙ Music settings** (next to the search box): your **Freesound key** (log in at
   freesound.org, open [freesound.org/apiv2/apply](https://freesound.org/apiv2/apply/),
   create credentials and paste the *Client secret/Api key*; it stays in this computer's
-  settings), how much space downloads take with **Remove unused downloads** (keeps
+  settings), how much space downloads take with **Remove unused** (keeps
   everything a playlist or saved ambience uses, including other dungeons opened on this
   computer), refreshing the catalogs, and credits.
 - **Links in text.** In notes, room and level texts, `[[` also suggests your playlists

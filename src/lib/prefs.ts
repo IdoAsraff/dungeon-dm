@@ -27,7 +27,7 @@ export interface Prefs {
   ambienceLevels: Record<string, Level>;
   /** Tracks the DM switched between music and ambience. */
   roleOverrides: RoleOverrides;
-  /** Personal Freesound API key (typed in Music → Sources & storage). Never stored elsewhere. */
+  /** Personal Freesound API key (typed in Music → ⚙). Never stored elsewhere. */
   freesoundKey: string;
   /** The tracks of each dungeon opened on this computer, so "Remove unused downloads" keeps them. */
   dungeonTracks: Record<string, AudioItem[]>;

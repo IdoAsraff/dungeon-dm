@@ -59,8 +59,8 @@ export function SearchBar({ onSettings }: { onSettings: () => void }) {
         </button>
       </div>
       {(loading || failed.length > 0) && (
-        <span className="muted small catalog-status" title={failed.length ? "Check the internet connection. ⚙ Sources & storage can try again." : undefined}>
-          {loading ? "Loading catalogs…" : `⚠ Couldn't load ${failed.map((f) => (f === "tta" ? "Tabletop Audio" : "Incompetech")).join(" and ")}`}
+        <span className="muted small catalog-status" title={failed.length ? "Check the internet connection. ⚙ can try again." : undefined}>
+          {loading ? "Loading…" : `⚠ ${failed.map((f) => (f === "tta" ? "Tabletop Audio" : "Incompetech")).join(" and ")} offline`}
         </span>
       )}
       <span className="grow" />
@@ -101,7 +101,7 @@ function ResultRow({ t }: { t: Track }) {
         <span className="muted small ellipsis" dir="auto">
           {t.artist && t.artist !== sourceName(t) ? `${t.artist} · ` : ""}
           {sourceName(t)}
-          {t.tags.length > 0 && <span className="result-tags"> · {t.tags.slice(0, 6).join(", ")}</span>}
+          {t.tags.length > 0 && <span className="result-tags"> · {t.tags.slice(0, 4).join(", ")}</span>}
         </span>
       </div>
       <RoleChip t={t} />
@@ -117,7 +117,7 @@ function ResultRow({ t }: { t: Track }) {
               ☆
             </button>
           ))}
-        {saved && <DownloadBadge t={t} compact />}
+        {saved && <DownloadBadge t={t} />}
         <AddToPlaylist t={t} />
         {t.page && (
           <button className="icon-btn" title={`Open on ${sourceName(t)} (license: ${t.license})`} onClick={() => void openUrl(t.page!)}>
@@ -145,7 +145,7 @@ function ResultSection({ title, tracks, children, empty }: { title: string; trac
       ))}
       {tracks.length > shown && (
         <button className="show-more" onClick={() => setShown(shown + PAGE * 2)}>
-          Show more ({tracks.length - shown} left)
+          More ({tracks.length - shown})
         </button>
       )}
       {!tracks.length && <p className="hint">{empty}</p>}
@@ -165,7 +165,7 @@ function FreesoundResults() {
         Freesound {fs.status === "loading" && <span className="muted">searching…</span>}
         {fs.status === "ok" && <span className="muted">{tracks.length || "no matches"}</span>}
       </h4>
-      {fs.status === "nokey" && <p className="hint">Add your free Freesound key in ⚙ to also search thousands of ambient sounds (rain, fire, crowds, caves…).</p>}
+      {fs.status === "nokey" && <p className="hint">⚙ Add a free Freesound key for many more ambiences.</p>}
       {fs.status === "error" && <p className="error small">{fs.message}</p>}
       {tracks.map((t) => (
         <ResultRow key={t.id} t={t} />
@@ -187,12 +187,12 @@ export function SearchResults() {
     <div className="music-results">
       {open && (
         <button className="icon-btn music-back" onClick={() => useMusic.getState().set({ center: "open" })}>
-          ← Back to the playlist
+          ← Back
         </button>
       )}
-      {filter !== "ambience" && <ResultSection title="♪ Music" tracks={music} empty={`No music ${what}. Try another word (a mood, an instrument, a place).`} />}
+      {filter !== "ambience" && <ResultSection title="♪ Music" tracks={music} empty={`No music ${what}.`} />}
       {filter !== "music" && (
-        <ResultSection title="🌧 Ambience" tracks={ambience} empty={`No ambiences ${what} in Tabletop Audio.`}>
+        <ResultSection title="🌧 Ambience" tracks={ambience} empty={`No ambiences ${what}.`}>
           <FreesoundResults />
         </ResultSection>
       )}

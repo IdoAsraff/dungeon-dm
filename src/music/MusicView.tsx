@@ -104,12 +104,17 @@ function PlaylistRow({ p, scope, onDrop }: { p: MusicPlaylist; scope: Scope; onD
           {p.name}
         </span>
         <span className="music-row-meta">
-          {music} {music === 1 ? "track" : "tracks"}
-          {amb > 0 && ` · ${amb} 🌧`}
+          ♪{music}
+          {amb > 0 && ` · 🌧${amb}`}
           {files.downloading.length > 0 ? (
-            <span className="dl-inline"> · ⬇ {files.progress === null ? "…" : `${Math.round(files.progress * 100)}%`}</span>
+            <span className="dl-inline"> · ⬇{files.progress === null ? "…" : `${Math.round(files.progress * 100)}%`}</span>
           ) : (
-            files.missing.length > 0 && <span className="dl-inline warn"> · {files.missing.length} not downloaded</span>
+            files.missing.length > 0 && (
+              <span className="dl-inline warn" title={`${files.missing.length} not downloaded on this computer`}>
+                {" "}
+                · ⬇{files.missing.length}
+              </span>
+            )
           )}
         </span>
       </span>
@@ -133,7 +138,7 @@ function NewPlaylist({ scope, onDone }: { scope: Scope; onDone: () => void }) {
       className="new-playlist"
       autoFocus
       dir="auto"
-      placeholder="Playlist name, then ⏎"
+      placeholder="Name ⏎"
       value={name}
       onChange={(e) => setName(e.target.value)}
       onKeyDown={(e) => {
@@ -159,7 +164,7 @@ function PlaylistSection({ scope, title, list, empty }: { scope: Scope; title: s
         <PlaylistRow key={p.id} p={p} scope={scope} onDrop={(id) => movePlaylist(scope, id, p.id)} />
       ))}
       {adding && <NewPlaylist scope={scope} onDone={() => setAdding(false)} />}
-      {!list.length && !adding && <p className="hint">{empty}</p>}
+      {!list.length && !adding && empty && <p className="hint">{empty}</p>}
     </section>
   );
 }
@@ -171,11 +176,10 @@ function SfxSettings() {
   return (
     <section className="music-section music-sfx">
       <header>
-        <span className="music-section-title">Sound effects</span>
+        <label className="music-section-title sfx-toggle" title="Sounds when a room is revealed or a handout shown">
+          <input type="checkbox" checked={enabled} onChange={(e) => update({ sfxEnabled: e.target.checked })} /> Sound effects
+        </label>
       </header>
-      <label className="menu-check" title="Sounds on room reveals and handouts">
-        <input type="checkbox" checked={enabled} onChange={(e) => update({ sfxEnabled: e.target.checked })} /> On
-      </label>
       <div className="row">
         <input
           type="range"
@@ -188,7 +192,7 @@ function SfxSettings() {
           title={`Volume ${Math.round(volume * 100)}%`}
           onChange={(e) => update({ sfxVolume: Number(e.target.value) })}
         />
-        <Dropdown label="Test" title="Hear the sounds" disabled={!enabled} align="right">
+        <Dropdown label="▶" title="Hear the sounds" disabled={!enabled} align="right">
           {(close) =>
             (
               [
@@ -222,9 +226,9 @@ function Sidebar() {
     <aside className="music-sidebar">
       <div className="music-sidebar-scroll">
         {hasDungeon && (
-          <PlaylistSection scope="dungeon" title="This dungeon" list={dungeonLists} empty="Playlists saved with this dungeon (the list goes in the dungeon folder; the audio stays on this computer)." />
+          <PlaylistSection scope="dungeon" title="This dungeon" list={dungeonLists} empty="" />
         )}
-        <PlaylistSection scope="global" title="General" list={general} empty="Playlists for every dungeon." />
+        <PlaylistSection scope="global" title="General" list={general} empty="" />
       </div>
       <SfxSettings />
     </aside>
@@ -326,7 +330,7 @@ function PlaylistHeader({ p, pkey }: { p: MusicPlaylist; pkey: PlaylistKey }) {
     <header className="music-open-head">
       <div className="playlist-art">🎵</div>
       <div className="grow">
-        <div className="muted small">{pkey.scope === "dungeon" ? "Playlist · this dungeon" : "Playlist · general"}</div>
+        <div className="muted small">{pkey.scope === "dungeon" ? "This dungeon" : "General"}</div>
         {renaming ? (
           <input
             className="playlist-rename"
@@ -345,26 +349,26 @@ function PlaylistHeader({ p, pkey }: { p: MusicPlaylist; pkey: PlaylistKey }) {
             {p.name}
           </h2>
         )}
-        <div className="muted small">
-          {music.length} {music.length === 1 ? "track" : "tracks"}
-          {amb.length > 0 && ` · ${amb.length} ${amb.length === 1 ? "ambience" : "ambiences"} (on the right)`}
+        <div className="muted small" title={`${music.length} music tracks, ${amb.length} ambiences (on the right)`}>
+          ♪ {music.length}
+          {amb.length > 0 && ` · 🌧 ${amb.length}`}
         </div>
         <div className="row music-open-actions">
           <button className="primary" disabled={!music.length} onClick={() => (nowHere ? togglePlay() : playPlaylist(pkey))}>
             {nowHere && playing ? "⏸ Pause" : "▶ Play"}
           </button>
-          <button disabled={music.length < 2} title="Play in random order" onClick={() => playPlaylist(pkey, { shuffle: true })}>
-            ⤮ Shuffle
+          <button disabled={music.length < 2} title="Shuffle play" onClick={() => playPlaylist(pkey, { shuffle: true })}>
+            ⤮
           </button>
           {files.missing.length > 0 &&
             (files.downloading.length ? (
-              <span className="dl-status">
-                ⬇ Downloading {files.downloading.length} of {files.missing.length}
-                {files.progress !== null && ` · ${Math.round(files.progress * 100)}%`}
+              <span className="dl-status" title={`Downloading ${files.downloading.length} of ${files.missing.length}`}>
+                ⬇ {files.progress === null ? "…" : `${Math.round(files.progress * 100)}%`}
               </span>
             ) : (
-              <button title="Download everything this playlist needs onto this computer" onClick={() => downloadPlaylist(pkey)}>
-                ⬇ Download {files.missing.length} missing{size ? ` (${fmtBytes(size)})` : ""}
+              <button title={`Download the ${files.missing.length} missing tracks onto this computer`} onClick={() => downloadPlaylist(pkey)}>
+                ⬇ {files.missing.length}
+                {size ? ` · ${fmtBytes(size)}` : ""}
               </button>
             ))}
           <Dropdown label="⋯" title="More" align="left" className="playlist-menu">
@@ -374,15 +378,15 @@ function PlaylistHeader({ p, pkey }: { p: MusicPlaylist; pkey: PlaylistKey }) {
                   ✎ Rename
                 </button>
                 <button className="menu-item" onClick={() => (close(), copyLink(playlistMarkdown(p.name, p.id)))}>
-                  🔗 Copy link for notes
+                  🔗 Copy link
                 </button>
                 {hasDungeon && (
                   <button className="menu-item" onClick={() => (close(), openPlaylist(changeScope(pkey, pkey.scope === "dungeon" ? "global" : "dungeon")))}>
-                    {pkey.scope === "dungeon" ? "↗ Move to General (every dungeon)" : "↘ Move to this dungeon"}
+                    {pkey.scope === "dungeon" ? "↗ Move to General" : "↘ Move to this dungeon"}
                   </button>
                 )}
                 <button className="menu-item danger" onClick={() => (close(), void remove())}>
-                  🗑 Delete playlist
+                  🗑 Delete
                 </button>
               </>
             )}
@@ -402,12 +406,14 @@ function PlaylistPanel() {
   if (!open || !p) {
     return (
       <div className="music-empty">
-        <p>
-          <b>Search</b> above for music and ambiences: ▶ plays music straight from the internet, and previews an ambience.
-        </p>
-        <p className="hint">
-          Add tracks to a playlist with ＋ (they are downloaded so the playlist plays offline). Save ambiences with ☆: they appear on the right as switches that loop until
-          you turn them off. Link a playlist or ambience from a note with <code>[[</code>.
+        <p>Search above, or pick a playlist.</p>
+        <p className="hint legend">
+          <span>▶ play / preview</span>
+          <span>＋ add to playlist</span>
+          <span>☆ save ambience</span>
+          <span>
+            <code>[[</code> link in notes
+          </span>
         </p>
       </div>
     );
@@ -420,7 +426,7 @@ function PlaylistPanel() {
         {music.map((t, i) => (
           <PlaylistTrackRow key={t.id} t={t} i={i} pkey={open} />
         ))}
-        {!music.length && <p className="hint">No music yet. Search above and press ＋ on a track to add it here.</p>}
+        {!music.length && <p className="hint">＋ tracks from search.</p>}
       </div>
     </div>
   );
@@ -436,7 +442,7 @@ function PreviewBar() {
   const f = fraction(pending);
   return (
     <div className="preview-bar" role="region" aria-label="Ambience preview">
-      <span className="preview-label">🌧 Preview</span>
+      <span className="preview-label" title="Previewing an ambience (plays once)">🌧 Preview</span>
       <span className="preview-title ellipsis" dir="auto" title={ref.title}>
         <b>{ref.title}</b> <span className="muted">· {sourceName(ref)}</span>
       </span>
@@ -447,10 +453,10 @@ function PreviewBar() {
       <LiveRange className="grow preview-seek" value={positionMs} max={durationMs ?? 0} onCommit={seekPreview} title="Jump to a point in the preview" />
       <span className="muted small">{fmtTime(durationMs)}</span>
       {saving ? (
-        <span className="preview-saving">Saving… {f === null ? "" : `${Math.round(f * 100)}%`}</span>
+        <span className="preview-saving" title="Downloading, then it loops">⬇ {f === null ? "…" : `${Math.round(f * 100)}%`}</span>
       ) : (
         <button className="primary preview-save" title="Save it to your ambiences and keep it playing as a loop" onClick={() => saveAndAdopt(ref)}>
-          ☆ Save &amp; loop
+          ☆ Save
         </button>
       )}
       <button className="icon-btn" title="Stop the preview" onClick={stopPreview}>
@@ -461,9 +467,9 @@ function PreviewBar() {
 }
 
 const TRANSITIONS: { value: Transition; label: string }[] = [
-  { value: "cut", label: "Immediate cut" },
-  { value: "short", label: "Short crossfade" },
-  { value: "slow", label: "Slow crossfade" },
+  { value: "cut", label: "Cut" },
+  { value: "short", label: "Fade" },
+  { value: "slow", label: "Slow fade" },
 ];
 
 function Volume({ which }: { which: "music" | "ambience" }) {
@@ -500,13 +506,13 @@ function NowPlayingBar() {
               </b>
               <span className="muted ellipsis small">
                 {now.loading ? (
-                  "Loading…"
+                  "⬇ …"
                 ) : from ? (
-                  <a href="#" onClick={(e) => (e.preventDefault(), openPlaylist(now.playlist))}>
-                    from {from.name}
+                  <a href="#" title="Open the playlist" onClick={(e) => (e.preventDefault(), openPlaylist(now.playlist))}>
+                    🎵 {from.name}
                   </a>
                 ) : now.streaming ? (
-                  `streaming · ${sourceName(now.ref)}`
+                  <span title="Streaming from the internet">🌐 {sourceName(now.ref)}</span>
                 ) : (
                   sourceName(now.ref)
                 )}
@@ -514,7 +520,7 @@ function NowPlayingBar() {
             </div>
           </>
         ) : (
-          <span className="muted">No music playing</span>
+          <span className="muted">—</span>
         )}
       </div>
       <div className="np-center">
@@ -577,7 +583,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   const prune = async () => {
     const keep = tracksToKeep();
     const ok = await confirmAsync(
-      <>Delete downloaded audio that no playlist or saved ambience uses (including those of other dungeons opened on this computer)? It can be downloaded again any time.</>,
+      <>Delete downloads no playlist or saved ambience uses (in any dungeon opened here)? They can be downloaded again.</>,
       { confirmLabel: "Remove unused", danger: true },
     );
     if (!ok) return;
@@ -594,20 +600,16 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     useUi.getState().showToast(key.trim() ? "Freesound key saved." : "Freesound key removed.");
   };
   return (
-    <Modal title="Music sources & storage" onClose={onClose} size="medium">
+    <Modal title="Music settings" onClose={onClose} size="medium">
       <div className="music-settings">
         <section>
           <h3>Freesound key</h3>
           <p className="hint">
-            With a free key, ambience search also covers{" "}
-            <a href="#" onClick={(e) => (e.preventDefault(), void openUrl("https://freesound.org"))}>
-              Freesound
-            </a>
-            . Log in there, open{" "}
+            Free at{" "}
             <a href="#" onClick={(e) => (e.preventDefault(), void openUrl("https://freesound.org/apiv2/apply/"))}>
               freesound.org/apiv2/apply
-            </a>
-            , create credentials and paste the <b>Client secret/Api key</b> here. It stays in this computer's settings only.
+            </a>{" "}
+            (copy the <b>Client secret/Api key</b>). Stays on this computer.
           </p>
           <div className="row">
             <input
@@ -628,19 +630,22 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           </div>
         </section>
         <section>
-          <h3>Downloads on this computer</h3>
-          <p className="hint">Playlists and saved ambiences are downloaded into the app's own folder (not into dungeons), so they play offline.</p>
+          <h3>Downloads</h3>
           <div className="row">
-            <span className="grow">{usage ? `${fmtBytes(usage.bytes)} in ${usage.files} ${usage.files === 1 ? "file" : "files"}` : "…"}</span>
-            <button onClick={() => void prune()}>Remove unused downloads</button>
+            <span className="grow" title="Playlists and saved ambiences, in the app's own folder (not in dungeons)">
+              {usage ? `${fmtBytes(usage.bytes)} · ${usage.files} ${usage.files === 1 ? "file" : "files"}` : "…"}
+            </span>
+            <button title="Delete downloads no playlist or saved ambience uses" onClick={() => void prune()}>
+              Remove unused
+            </button>
           </div>
         </section>
         <section>
           <h3>Catalogs</h3>
           <div className="row">
             <span className="grow small">
-              Tabletop Audio: {catalogs.tta === "ok" ? "✓" : catalogs.tta === "loading" ? "loading…" : "⚠ not loaded"} · Incompetech:{" "}
-              {catalogs.incompetech === "ok" ? "✓" : catalogs.incompetech === "loading" ? "loading…" : "⚠ not loaded"}
+              Tabletop Audio {catalogs.tta === "ok" ? "✓" : catalogs.tta === "loading" ? "…" : "⚠"} · Incompetech{" "}
+              {catalogs.incompetech === "ok" ? "✓" : catalogs.incompetech === "loading" ? "…" : "⚠"}
             </span>
             <button onClick={() => void loadCatalogs({ force: true })}>Refresh</button>
           </div>
@@ -657,7 +662,6 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               </li>
             ))}
           </ul>
-          <p className="hint">Free for your home games. Each track's ↗ in search shows its page and license.</p>
         </section>
       </div>
     </Modal>

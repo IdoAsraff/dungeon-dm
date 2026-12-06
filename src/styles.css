@@ -2374,9 +2374,11 @@ input.combat-hp.invalid {
   flex-direction: column;
   gap: 6px;
 }
-.music-sfx .menu-check {
+.sfx-toggle {
   display: flex;
-  padding: 0 4px;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
 /* the add-to-playlist menu */
@@ -2583,6 +2585,12 @@ input.combat-hp.invalid {
   margin: 6px 0 0 46px;
   align-self: flex-start;
 }
+.music-empty .legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+}
 .music-empty {
   margin: auto;
   text-align: center;
@@ -2611,6 +2619,18 @@ input.combat-hp.invalid {
 }
 .role-chip:hover:not(:disabled) {
   border-color: currentColor;
+}
+/* Shows ♪ or 🌧; on hover, "⇄" and what a click turns it into. */
+.role-chip {
+  min-width: 34px;
+  text-align: center;
+}
+.role-chip .rc-swap,
+.role-chip:hover .rc-now {
+  display: none;
+}
+.role-chip:hover .rc-swap {
+  display: inline;
 }
 .role-chip.changed {
   border-style: dashed;
@@ -2904,8 +2924,8 @@ button.dl-badge.failed {
   display: flex;
   flex-direction: column;
 }
-.amb-source {
-  font-size: 11px;
+.amb-title {
+  display: block;
 }
 .amb-switch {
   position: relative;

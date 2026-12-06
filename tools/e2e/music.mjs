@@ -62,7 +62,7 @@ await run(async (h) => {
   h.check(await h.waitFor(`${M} return m.useMusic.getState().now?.ref.title === "The Britons" && m.useMusic.getState().playing`), "▶ on a music result plays it");
   await sleep(1500);
   h.check((await state("s.positionMs")) > 500, `…and it really plays (at ${await state("s.positionMs")}ms)`);
-  h.check(await h.dm(`return document.querySelector(".now-playing").textContent.includes("streaming")`), "the now-playing bar says it is streamed");
+  h.check(await h.dm(`return document.querySelector(".now-playing").textContent.includes("🌐")`), "the now-playing bar says it is streamed");
 
   // ---- preview an ambience, then save it as a loop -----------------------------------------------
   await search("hearth");
@@ -76,7 +76,7 @@ await run(async (h) => {
   await sleep(300);
   h.check((await state("s.preview.ref.title")) === "Rainy Night" && (await h.dm(`return document.querySelectorAll(".preview-bar").length`)) === 1, "previewing another ambience replaces the preview (one at a time)");
   await h.click(".preview-bar .preview-save");
-  h.check(await h.waitFor(`return /Saving/.test(document.querySelector(".preview-bar")?.textContent ?? "")`, 1000), "Save & loop downloads it first (Saving…)");
+  h.check(await h.waitFor(`return !!document.querySelector(".preview-bar .preview-saving")`, 1000), "☆ Save downloads it first");
   h.check(await h.waitFor(`return !document.querySelector(".preview-bar")`, 4000), "…then the preview bar goes away");
   h.check(JSON.stringify(await ambOn()) === '["Rainy Night"]', "…and it keeps playing as a looping ambience");
   h.check(await h.dm(`return document.querySelector(".amb-playing").textContent.includes("Rainy Night")`), "it shows under Playing now");
@@ -131,21 +131,21 @@ await run(async (h) => {
   h.check(await h.waitFor(`${M} return m.useMusic.getState().now?.ref.title === "Crusade"`), "▶ Play plays the playlist from its first track");
   await h.click(".now-playing .icon-btn[title='Next']");
   h.check((await state("s.now.ref.title")) === "Dragon's Hoard", "⏭ goes to the next track");
-  await h.click(".amb-section.in-playlist .link-btn", "Turn all on");
-  h.check(JSON.stringify(await ambOn()) === '["Goblin Warren"]', "Turn all on starts the playlist's ambiences");
+  await h.click(".amb-section.in-playlist .link-btn", "All");
+  h.check(JSON.stringify(await ambOn()) === '["Goblin Warren"]', "▶ All starts the playlist's ambiences");
 
   // ---- switching music ↔ ambience ------------------------------------------------------------------
   await h.dm(`const r = [...document.querySelectorAll(".track-row")].find((r) => r.textContent.includes("Dragon's Hoard")); r.querySelector(".role-chip").click(); return 1`);
   await sleep(200);
   h.check(
     (await h.dm(`return document.querySelectorAll(".track-list .track-row").length`)) === 1 && (await h.dm(`return document.querySelector(".amb-section.in-playlist").textContent.includes("Dragon's Hoard")`)),
-    "clicking “♪ Music” on a track makes it an ambience: it moves to the playlist's ambiences",
+    "clicking a track's ♪ label makes it an ambience: it moves to the playlist's ambiences",
   );
   await h.dm(`const r = [...document.querySelectorAll(".amb-row")].find((r) => r.textContent.includes("Dragon's Hoard")); return !!r`);
   await h.click(".amb-section.in-playlist .amb-row .amb-menu .tb-btn");
-  await h.click(".dropdown-panel .menu-item", "Use as music");
+  await h.click(".dropdown-panel .menu-item", "Make it music");
   await sleep(200);
-  h.check((await h.dm(`return document.querySelectorAll(".track-list .track-row").length`)) === 2, "…and “Use as music instead” moves it back");
+  h.check((await h.dm(`return document.querySelectorAll(".track-list .track-row").length`)) === 2, "…and “Make it music” moves it back");
 
   // ---- links in notes ---------------------------------------------------------------------------------
   await h.click(".amb-playing .clear-all");
@@ -187,7 +187,7 @@ await run(async (h) => {
   // ---- Freesound with a key ---------------------------------------------------------------------------------
   await h.key("3", META);
   await search("rain");
-  h.check(await h.waitFor(`return /free Freesound key/.test(document.querySelector(".music-results").textContent)`), "without a key, search says how to add Freesound");
+  h.check(await h.waitFor(`return /Freesound key/.test(document.querySelector(".music-results").textContent)`), "without a key, search says how to add Freesound");
   await h.click(".music-search .icon-btn[title*='Freesound']");
   await h.click(".music-settings input[type=password]");
   await h.type("good-key");
@@ -216,7 +216,7 @@ await run(async (h) => {
   await h.dm(`${M} m.audioEngine().stopMusic(0); m.useMusic.setState({ now: null, playing: false }); return 1`);
   const before = await h.top(`return Object.keys(window.__audioCache).length`);
   await h.click(".music-search .icon-btn[title*='Freesound']");
-  await h.click(".music-settings button", "Remove unused downloads");
+  await h.click(".music-settings button", "Remove unused");
   await h.click(".modal-footer button.danger", "Remove unused");
   await sleep(300);
   const after = await h.top(`return Object.keys(window.__audioCache)`);
