@@ -16,7 +16,9 @@ import { Dialogs } from "./Dialogs";
 import { CombatPanel } from "./CombatPanel";
 import { useSfxTriggers } from "../audio/triggers";
 import { usePrefs } from "../lib/prefs";
-import { MusicView, useMusicLifecycle } from "../music/MusicView";
+import { MusicView } from "../music/MusicView";
+import { startMusic } from "../music/store";
+import { startLinkSync } from "../music/links";
 import { CombatView } from "../combat/CombatView";
 import { advanceTurn } from "../combat/actions";
 import { EditorView } from "@codemirror/view";
@@ -236,8 +238,13 @@ export function DmApp() {
   useTurnKeys();
   useSelectionGuard();
   useSfxTriggers();
-  useMusicLifecycle();
   useEffect(() => void usePrefs.getState().load(), []);
+  // Music and ambiences keep playing on every view.
+  useEffect(() => {
+    const stopMusic = startMusic();
+    const stopLinks = startLinkSync();
+    return () => (stopMusic(), stopLinks());
+  }, []);
   const mainView = useNotes((s) => s.mainView);
 
   // Closing the window or ⌘Q: finish pending saves first, then quit.

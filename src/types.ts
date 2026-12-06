@@ -6,6 +6,8 @@
  * (e.g. `assets/map.png`); they are rewritten to file-relative paths on save.
  */
 
+import type { MusicPlaylist } from "./music/playlists";
+
 export interface Point {
   x: number;
   y: number;
@@ -72,18 +74,11 @@ export interface Level {
   objects: GlobalObject[];
 }
 
-/** A Spotify playlist pinned in the Music view. */
-export interface PlaylistRef {
-  id: string;
-  name: string;
-  image?: string | null;
-}
-
 export interface Dungeon {
   name: string;
   levels: Level[];
-  /** Spotify playlists pinned for this dungeon (Music view, "This dungeon"). */
-  playlists: PlaylistRef[];
+  /** This dungeon's playlists (Music view, "This dungeon"). The audio itself is not in the dungeon. */
+  musicPlaylists: MusicPlaylist[];
 }
 
 /** Which room the player window is focused on. */

@@ -5,7 +5,7 @@ const room = (id: string, levelId = "L1"): NavLocation => ({ view: "dungeon", le
 const emptyMap = (levelId = "L1"): NavLocation => ({ view: "dungeon", levelId, selection: null, peek: null });
 const note = (path: string, tabId = "t1"): NavLocation => ({ view: "notes", tabId, doc: { kind: "note", path } });
 const combatant = (id: string): NavLocation => ({ view: "combat", inspect: { kind: "combatant", id } });
-const playlist = (id: string): NavLocation => ({ view: "music", list: { kind: "playlist", id }, search: false });
+const playlist = (id: string): NavLocation => ({ view: "music", list: { kind: "playlist", scope: "dungeon", id }, search: false });
 
 const walk = (...locs: NavLocation[]): NavStack => locs.reduce(recordMove, EMPTY_STACK);
 const all = () => true;

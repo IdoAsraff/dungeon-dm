@@ -15,10 +15,16 @@
       "identifier": "http:default",
       "allow": [
         {
-          "url": "https://api.spotify.com/*"
+          "url": "https://tabletopaudio.com/tta_data"
         },
         {
-          "url": "https://accounts.spotify.com/*"
+          "url": "https://incompetech.com/music/royalty-free/pieces.json"
+        },
+        {
+          "url": "https://freesound.org/apiv2/*"
+        },
+        {
+          "url": "https://open.spotify.com/oembed*"
         }
       ]
     }

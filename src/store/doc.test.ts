@@ -8,7 +8,7 @@ const level = () => doc().dungeon!.levels[0];
 
 beforeEach(() => {
   vi.useRealTimers();
-  doc().load({ name: "D", levels: [], playlists: [] });
+  doc().load({ name: "D", levels: [], musicPlaylists: [] });
   doc().addLevel({ name: "L1", width: 10, height: 10, scale: 5, description: "", dmImage: null, playerImage: null });
   useDoc.temporal.getState().clear();
 });
@@ -101,7 +101,7 @@ describe("doc store", () => {
 
   it("loading clears history", () => {
     doc().addRoom(level().id, box(0));
-    doc().load({ name: "Other", levels: [], playlists: [] });
+    doc().load({ name: "Other", levels: [], musicPlaylists: [] });
     expect(useDoc.temporal.getState().pastStates).toHaveLength(0);
     undo();
     expect(doc().dungeon!.name).toBe("Other");

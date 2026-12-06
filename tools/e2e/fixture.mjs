@@ -44,4 +44,38 @@ for (const file of list) {
   } else if (/\.(json|md)$/.test(rel)) out.dungeon[rel] = data.toString();
 }
 fs.writeFileSync(path.join(FX, "files.json"), JSON.stringify(out));
+
+// Short generated tones standing in for the music sources' audio (see frame.ts).
+function wav(seconds, sample) {
+  const rate = 8000;
+  const n = Math.round(seconds * rate);
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + n * 2, 4);
+  buf.write("WAVEfmt ", 8);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM
+  buf.writeUInt16LE(1, 22); // mono
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, sample(i / rate))) * 12000), 44 + i * 2);
+  return buf;
+}
+const tone = (f) => (t) => Math.sin(2 * Math.PI * f * t) * 0.6;
+const noise = () => Math.random() * 2 - 1;
+fs.mkdirSync(path.join(FX, "audio"), { recursive: true });
+for (const [name, seconds, sample] of [
+  ["music-a.wav", 8, tone(440)],
+  ["music-b.wav", 8, tone(523)],
+  ["music-c.wav", 8, tone(330)],
+  ["amb-a.wav", 6, () => noise() * 0.3],
+  ["amb-b.wav", 6, (t) => noise() * 0.2 * (1 + Math.sin(t * 9))],
+  ["amb-c.wav", 6, (t) => noise() * 0.15 + tone(110)(t) * 0.2],
+  ["amb-loop.wav", 3, (t) => noise() * 0.2],
+])
+  fs.writeFileSync(path.join(FX, "audio", name), wav(seconds, sample));
 console.log(`fixture: ${Object.keys(out.dungeon).length} dungeon files, ${Object.keys(out.notes).length} notes, ${out.attachments.length} attachments (${fromWorktree ? "worktree" : "HEAD"})`);

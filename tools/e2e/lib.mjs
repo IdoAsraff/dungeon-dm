@@ -30,13 +30,12 @@ export const PLAYER_CLIP = { x: 0, y: 866, width: 960, height: 600 };
 
 /**
  * @param {object} [opts]
- * @param {"connected"|"connect"} [opts.spotify] logged in to the fake Spotify, or on the Connect screen
  * @param {boolean} [opts.open] click the sample dungeon on the start screen (default true)
  * @param {(fx: {dungeon: Record<string,string>, notes: Record<string,string>, attachments: string[]}) => void} [opts.patch]
  *   change the fixture before the app loads it (written to fx/files.json)
  */
 export async function startHarness(opts = {}) {
-  const { spotify = "connected", open = true, patch } = opts;
+  const { open = true, patch } = opts;
   const fxFile = path.join(here, "fx/files.json");
   if (!fs.existsSync(fxFile)) throw new Error("No fixture: run `node tools/e2e/fixture.mjs` first.");
   if (patch) {
@@ -52,7 +51,7 @@ export async function startHarness(opts = {}) {
   fs.mkdirSync(SHOTS, { recursive: true });
 
   const port = 9300 + Math.floor(Math.random() * 600);
-  const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(here, ".chrome-profile")}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
+  const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(here, ".chrome-profile")}`, "--no-first-run", "--autoplay-policy=no-user-gesture-required", "about:blank"], { stdio: "ignore" });
   let version;
   for (let i = 0; i < 50 && !version; i++) {
     try {
@@ -93,7 +92,7 @@ export async function startHarness(opts = {}) {
   await send("Runtime.enable");
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1420, height: 1480, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: `${BASE}/tools/e2e/index.html?spotify=${spotify}` });
+  await send("Page.navigate", { url: `${BASE}/tools/e2e/index.html` });
   await sleep(2500);
 
   /** Runs `js` (a function body; may `await` and `return` a JSON value) inside a window. */

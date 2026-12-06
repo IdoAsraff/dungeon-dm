@@ -1,158 +1,200 @@
-/** Spotify search (songs, playlists, albums) and the "add to playlist" menu. */
-import { useEffect, useState } from "react";
+/**
+ * Searching the online sources: the search box with its Music / Ambience filter, and the
+ * results. Music plays (streamed) with ▶; an ambience is previewed with ▶ and saved with ☆.
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePrefs } from "../lib/prefs";
-import { useDoc } from "../store/doc";
-import { Dropdown } from "../components/ui";
-import type { SpTrack } from "../spotify/api";
-import { addTrackToPlaylist, editablePlaylists, openAlbum, openPlaylist, pin, playContext, playTrack, runSearch, useMusic } from "../spotify/music";
-import { Cover, fmtTime } from "./parts";
+import { roleOf } from "./playlists";
+import type { Track } from "./catalog";
+import { unsaveAmbience } from "./library";
+import { AddToPlaylist, Bars, Cover, DownloadBadge, RoleChip, fmtTime, sourceName, useRole } from "./parts";
+import { clearSearch, playTrack, previewAmbience, runSearch, saveAndAdopt, toggleFilter, togglePlay, useMusic } from "./store";
 
-const EMPTY: never[] = [];
-
-/** ＋ on a song: add it to one of your playlists. */
-export function AddToPlaylist({ track }: { track: SpTrack }) {
-  useMusic((s) => s.myPlaylists);
-  const [filter, setFilter] = useState("");
-  const q = filter.trim().toLowerCase();
-  return (
-    <Dropdown label="＋" title="Add to one of your playlists" className="music-add track-add" align="right">
-      {(close) => {
-        const list = editablePlaylists().filter((p) => !q || p.name.toLowerCase().includes(q));
-        return (
-          <div className="music-picker">
-            <input autoFocus placeholder={`Add “${track.name}” to…`} value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <div className="music-picker-list">
-              {list.map((p) => (
-                <button
-                  key={p.id}
-                  className="menu-item"
-                  onClick={() => {
-                    close();
-                    void addTrackToPlaylist(p.id, track);
-                  }}
-                >
-                  <Cover src={p.image} size={24} /> <span className="grow ellipsis">{p.name}</span>
-                </button>
-              ))}
-              {list.length === 0 && <div className="menu-empty">No playlists you can edit.</div>}
-            </div>
-          </div>
-        );
-      }}
-    </Dropdown>
-  );
-}
-
-export function SearchBox() {
-  const query = useMusic((s) => s.searchQuery);
+export function SearchBar({ onSettings }: { onSettings: () => void }) {
+  const query = useMusic((s) => s.query);
+  const filter = useMusic((s) => s.filter);
+  const catalogs = useMusic((s) => s.catalogs);
   const [draft, setDraft] = useState(query);
   useEffect(() => setDraft(query), [query]);
   useEffect(() => {
-    if (draft === useMusic.getState().searchQuery) return;
-    const t = setTimeout(() => void runSearch(draft), 350);
+    if (draft === useMusic.getState().query) return;
+    const t = setTimeout(() => void runSearch(draft), 250);
     return () => clearTimeout(t);
   }, [draft]);
+  const loading = Object.values(catalogs).includes("loading");
+  const failed = (Object.keys(catalogs) as (keyof typeof catalogs)[]).filter((k) => catalogs[k] === "error");
   return (
     <div className="music-search">
-      <input
-        type="search"
-        placeholder="Search Spotify: songs, playlists, albums"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void runSearch(draft);
-          if (e.key === "Escape") (setDraft(""), void runSearch(""));
-        }}
-        onFocus={() => useMusic.getState().results && useMusic.getState().set({ center: "search" })}
-      />
+      <div className="music-search-box">
+        <span className="music-search-icon">⌕</span>
+        <input
+          type="search"
+          dir="auto"
+          placeholder="Search: tavern, battle, cave, rain…"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setDraft("");
+              clearSearch();
+            }
+          }}
+        />
+      </div>
+      <div className="role-filter" role="group" aria-label="Show only">
+        <button
+          className={`filter-btn music ${filter === "music" ? "on" : ""}`}
+          title={filter === "music" ? "Showing music only. Click again to show both." : "Show music only"}
+          onClick={() => toggleFilter("music")}
+        >
+          ♪ Music
+        </button>
+        <button
+          className={`filter-btn ambience ${filter === "ambience" ? "on" : ""}`}
+          title={filter === "ambience" ? "Showing ambiences only. Click again to show both." : "Show ambiences only"}
+          onClick={() => toggleFilter("ambience")}
+        >
+          🌧 Ambience
+        </button>
+      </div>
+      {(loading || failed.length > 0) && (
+        <span className="muted small catalog-status" title={failed.length ? "Check the internet connection. ⚙ Sources & storage can try again." : undefined}>
+          {loading ? "Loading catalogs…" : `⚠ Couldn't load ${failed.map((f) => (f === "tta" ? "Tabletop Audio" : "Incompetech")).join(" and ")}`}
+        </span>
+      )}
+      <span className="grow" />
+      <button className="icon-btn" title="Sources, Freesound key, downloads and credits" onClick={onSettings}>
+        ⚙
+      </button>
+    </div>
+  );
+}
+
+function ResultRow({ t }: { t: Track }) {
+  const role = useRole(t);
+  const isNow = useMusic((s) => s.now?.ref.id === t.id);
+  const playing = useMusic((s) => s.playing);
+  const preview = useMusic((s) => (s.preview?.ref.id === t.id ? s.preview : null));
+  const ambienceOn = useMusic((s) => s.ambiences.some((a) => a.id === t.id));
+  const saved = usePrefs((s) => s.savedAmbiences.some((a) => a.id === t.id));
+  const active = role === "music" ? isNow && playing : !!preview?.playing;
+  const play = () => {
+    if (role === "music") return isNow ? togglePlay() : playTrack(t);
+    previewAmbience(t);
+  };
+  return (
+    <div className={`result-row ${role} ${active || ambienceOn ? "current" : ""}`} onDoubleClick={play}>
+      <button
+        className={`result-play ${active ? "on" : ""}`}
+        title={role === "music" ? (active ? "Pause" : "Play (streamed from the internet)") : active ? "Pause the preview" : "Preview this ambience (plays once, the music keeps playing)"}
+        onClick={play}
+      >
+        {active ? "⏸" : "▶"}
+      </button>
+      <Cover src={t.image} size={36} icon={role === "music" ? "♪" : "🌧"} />
+      <div className="result-text">
+        <span className="ellipsis result-title" dir="auto">
+          {(active || ambienceOn) && <Bars />}
+          {t.title}
+        </span>
+        <span className="muted small ellipsis" dir="auto">
+          {t.artist && t.artist !== sourceName(t) ? `${t.artist} · ` : ""}
+          {sourceName(t)}
+          {t.tags.length > 0 && <span className="result-tags"> · {t.tags.slice(0, 6).join(", ")}</span>}
+        </span>
+      </div>
+      <RoleChip t={t} />
+      <span className="track-time muted">{fmtTime(t.durationMs)}</span>
+      <span className="result-actions">
+        {role === "ambience" &&
+          (saved ? (
+            <button className="icon-btn save-btn saved" title="Saved in your ambiences. Click to remove it from them." onClick={() => unsaveAmbience(t.id)}>
+              ★
+            </button>
+          ) : (
+            <button className="icon-btn save-btn" title="Save to your ambiences (downloads it so it can loop)" onClick={() => saveAndAdopt(t)}>
+              ☆
+            </button>
+          ))}
+        {saved && <DownloadBadge t={t} compact />}
+        <AddToPlaylist t={t} />
+        {t.page && (
+          <button className="icon-btn" title={`Open on ${sourceName(t)} (license: ${t.license})`} onClick={() => void openUrl(t.page!)}>
+            ↗
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+const PAGE = 40;
+
+function ResultSection({ title, tracks, children, empty }: { title: string; tracks: Track[]; children?: ReactNode; empty: string }) {
+  const [shown, setShown] = useState(PAGE);
+  const query = useMusic((s) => s.query);
+  useEffect(() => setShown(PAGE), [query]);
+  return (
+    <section className="result-section">
+      <h3>
+        {title} <span className="muted">{tracks.length || ""}</span>
+      </h3>
+      {tracks.slice(0, shown).map((t) => (
+        <ResultRow key={t.id} t={t} />
+      ))}
+      {tracks.length > shown && (
+        <button className="show-more" onClick={() => setShown(shown + PAGE * 2)}>
+          Show more ({tracks.length - shown} left)
+        </button>
+      )}
+      {!tracks.length && <p className="hint">{empty}</p>}
+      {children}
+    </section>
+  );
+}
+
+function FreesoundResults() {
+  const fs = useMusic((s) => s.freesound);
+  const overrides = usePrefs((s) => s.roleOverrides);
+  const tracks = fs.tracks.filter((t) => roleOf(t, overrides) === "ambience");
+  if (fs.status === "idle") return null;
+  return (
+    <div className="freesound-results">
+      <h4>
+        Freesound {fs.status === "loading" && <span className="muted">searching…</span>}
+        {fs.status === "ok" && <span className="muted">{tracks.length || "no matches"}</span>}
+      </h4>
+      {fs.status === "nokey" && <p className="hint">Add your free Freesound key in ⚙ to also search thousands of ambient sounds (rain, fire, crowds, caves…).</p>}
+      {fs.status === "error" && <p className="error small">{fs.message}</p>}
+      {tracks.map((t) => (
+        <ResultRow key={t.id} t={t} />
+      ))}
     </div>
   );
 }
 
 export function SearchResults() {
   const results = useMusic((s) => s.results);
-  const searching = useMusic((s) => s.searching);
-  const nowUri = useMusic((s) => s.player?.track?.uri);
-  const pinned = useDoc((s) => s.dungeon?.playlists ?? EMPTY);
-  const general = usePrefs((s) => s.generalPlaylists);
-  if (!results) return <div className="music-empty">{searching ? "Searching…" : ""}</div>;
-  const nothing = !results.tracks.length && !results.playlists.length && !results.albums.length;
+  const filter = useMusic((s) => s.filter);
+  const query = useMusic((s) => s.query);
+  const open = useMusic((s) => s.open);
+  const overrides = usePrefs((s) => s.roleOverrides);
+  const music = results.filter((t) => roleOf(t, overrides) === "music");
+  const ambience = results.filter((t) => roleOf(t, overrides) === "ambience");
+  const what = query.trim() ? `for “${query.trim()}”` : "";
   return (
     <div className="music-results">
-      {nothing && <p className="muted">{searching ? "Searching…" : "Nothing found."}</p>}
-      {results.tracks.length > 0 && (
-        <section>
-          <h3>Songs</h3>
-          <div className="track-list">
-            {results.tracks.map((t) => (
-              <div key={t.uri} className={`track-row result ${nowUri === t.uri ? "current" : ""}`} onDoubleClick={() => void playTrack(t.uri)}>
-                <span className="track-num">
-                  <button className="icon-btn music-play always" title={`Play ${t.name}`} onClick={() => void playTrack(t.uri)}>
-                    ▶
-                  </button>
-                </span>
-                <Cover src={t.image} size={32} />
-                <span className="track-title">
-                  <span className="ellipsis">{t.name}</span>
-                  <span className="muted ellipsis">{t.artists}</span>
-                </span>
-                <span className="track-album muted ellipsis">{t.album}</span>
-                <span className="track-actions">
-                  <AddToPlaylist track={t} />
-                </span>
-                <span className="track-time muted">{fmtTime(t.durationMs)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+      {open && (
+        <button className="icon-btn music-back" onClick={() => useMusic.getState().set({ center: "open" })}>
+          ← Back to the playlist
+        </button>
       )}
-      {results.playlists.length > 0 && (
-        <section>
-          <h3>Playlists</h3>
-          <div className="result-grid">
-            {results.playlists.map((p) => (
-              <div key={p.id} className="result-card" onClick={() => void openPlaylist(p.id, p)} title={p.name}>
-                <Cover src={p.image} size={48} />
-                <span className="result-text">
-                  <span className="ellipsis">{p.name}</span>
-                  <span className="muted ellipsis small">{p.ownerName}</span>
-                </span>
-                <span className="result-actions" onClick={(e) => e.stopPropagation()}>
-                  <button className="icon-btn music-play" title="Play" onClick={() => void playContext(p.uri)}>
-                    ▶
-                  </button>
-                  <button className="pin-btn" disabled={pinned.some((x) => x.id === p.id)} title="Pin to this dungeon's list" onClick={() => pin("dungeon", p)}>
-                    {pinned.some((x) => x.id === p.id) ? "✓" : "+"}Dungeon
-                  </button>
-                  <button className="pin-btn" disabled={general.some((x) => x.id === p.id)} title="Pin to the General list" onClick={() => pin("general", p)}>
-                    {general.some((x) => x.id === p.id) ? "✓" : "+"}General
-                  </button>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {results.albums.length > 0 && (
-        <section>
-          <h3>Albums</h3>
-          <div className="result-grid">
-            {results.albums.map((a) => (
-              <div key={a.id} className="result-card" onClick={() => void openAlbum(a.id)} title={a.name}>
-                <Cover src={a.image} size={48} />
-                <span className="result-text">
-                  <span className="ellipsis">{a.name}</span>
-                  <span className="muted ellipsis small">{a.artists}</span>
-                </span>
-                <span className="result-actions" onClick={(e) => e.stopPropagation()}>
-                  <button className="icon-btn music-play" title="Play" onClick={() => void playContext(a.uri)}>
-                    ▶
-                  </button>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+      {filter !== "ambience" && <ResultSection title="♪ Music" tracks={music} empty={`No music ${what}. Try another word (a mood, an instrument, a place).`} />}
+      {filter !== "music" && (
+        <ResultSection title="🌧 Ambience" tracks={ambience} empty={`No ambiences ${what} in Tabletop Audio.`}>
+          <FreesoundResults />
+        </ResultSection>
       )}
     </div>
   );

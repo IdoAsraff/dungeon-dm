@@ -1,347 +1,165 @@
-/** The Music view (⌘3): pinned playlists, the open playlist and the now-playing bar. */
-import { useEffect, useState, type ReactNode } from "react";
+/**
+ * The Music view (⌘3): playlists on the left, search or the open playlist in the middle,
+ * ambiences on the right, and at the bottom the ambience preview (while previewing) and
+ * the now-playing bar.
+ */
+import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { usePrefs, type PlaylistRef, type Transition } from "../lib/prefs";
+import { usePrefs, type Transition } from "../lib/prefs";
 import { useDoc } from "../store/doc";
-import { confirmAsync, Dropdown } from "../components/ui";
-import { AddToPlaylist, SearchBox, SearchResults } from "./MusicSearch";
-import { Cover, fmtTime } from "./parts";
-import { connectSpotify, disconnectSpotify, isConnected, REDIRECT_URI } from "../spotify/auth";
-import { parseSpotifyLink } from "../spotify/links";
-import { getPlaylist, type SpPlaylist, type SpTrack } from "../spotify/api";
+import { useUi } from "../store/ui";
+import { backend } from "../lib/backend";
+import { Dropdown, Modal, confirmAsync } from "../components/ui";
 import { sfx } from "../audio/triggers";
+import { SOURCES, type TrackRef } from "./catalog";
+import { forgetCached, fmtBytes, fraction, useDownloads } from "./downloads";
 import {
-  canEdit,
-  changeVolume,
-  loadDevices,
-  loadLibrary,
+  changeScope,
+  createPlaylist,
+  deletePlaylist,
+  downloadPlaylist,
+  getPlaylist,
+  movePlaylist,
+  moveInPlaylist,
+  removeFromPlaylist,
+  renamePlaylist,
+  tracksToKeep,
+} from "./library";
+import { playlistMarkdown, trackMarkdown } from "./links";
+import { ambiencesOf, musicOf, type MusicPlaylist, type PlaylistKey, type Scope } from "./playlists";
+import { AddToPlaylist, Bars, Cover, DownloadBadge, LiveRange, RoleChip, copyLink, fmtTime, sourceName } from "./parts";
+import { AmbiencePanel } from "./AmbiencePanel";
+import { SearchBar, SearchResults } from "./MusicSearch";
+import {
+  cycleRepeat,
+  loadCatalogs,
   openPlaylist,
-  openSpotifyApp,
-  pin,
-  playContext,
-  playTrack,
-  removeTrackFromPlaylist,
-  reorderPinned,
-  seekTo,
+  playPlaylist,
+  saveAndAdopt,
+  seekMusic,
+  seekPreview,
+  setVolume,
   skipNext,
   skipPrevious,
-  startPolling,
-  stopPolling,
-  switchDevice,
-  toggleShuffle,
+  stopPreview,
   togglePlay,
-  unpin,
+  previewAmbience,
+  toggleShuffle,
   useMusic,
-} from "../spotify/music";
+} from "./store";
 
-const EMPTY: PlaylistRef[] = [];
+const EMPTY: MusicPlaylist[] = [];
 
-export const playlistUri = (id: string) => `spotify:playlist:${id}`;
-
-/** Loads the library and polls the player while Spotify is connected. */
-export function useMusicLifecycle() {
-  const connected = usePrefs((s) => isConnected(s.spotify));
-  useEffect(() => {
-    if (!connected) {
-      useMusic.getState().set({ me: null, myPlaylists: [], open: null, player: null, results: null });
-      return;
-    }
-    void loadLibrary();
-    startPolling();
-    return stopPolling;
-  }, [connected]);
+/** How much of a playlist is on this computer. */
+function usePlaylistFiles(p: MusicPlaylist | null) {
+  const cached = useDownloads((s) => s.cached);
+  const pending = useDownloads((s) => s.pending);
+  const tracks = p?.tracks ?? [];
+  const missing = tracks.filter((t) => !cached[t.id]);
+  const downloading = missing.filter((t) => t.id in pending);
+  let got = 0;
+  let total = 0;
+  for (const t of downloading) {
+    const pr = pending[t.id];
+    if (pr?.total) (got += pr.received), (total += pr.total);
+  }
+  return { missing, downloading, progress: total ? got / total : null };
 }
 
-/** Progress of the current song, advanced locally between polls. */
-export function useProgress(): number {
-  const player = useMusic((s) => s.player);
-  const polledAt = useMusic((s) => s.polledAt);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!player?.isPlaying) return;
-    const t = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(t);
-  }, [player?.isPlaying]);
-  if (!player?.track) return 0;
-  const p = player.isPlaying ? player.progressMs + Math.max(0, now - polledAt) : player.progressMs;
-  return Math.min(p, player.track.durationMs);
+// ---- sidebar ----------------------------------------------------------------------------------
+
+function PlaylistRow({ p, scope, onDrop }: { p: MusicPlaylist; scope: Scope; onDrop: (id: string) => void }) {
+  const open = useMusic((s) => s.open);
+  const nowList = useMusic((s) => s.now?.playlist);
+  const playing = useMusic((s) => s.playing);
+  const overrides = usePrefs((s) => s.roleOverrides);
+  const files = usePlaylistFiles(p);
+  const [over, setOver] = useState(false);
+  const key = { scope, id: p.id };
+  const selected = open?.scope === scope && open.id === p.id;
+  const current = nowList?.scope === scope && nowList.id === p.id;
+  const music = musicOf(p, overrides).length;
+  const amb = ambiencesOf(p, overrides).length;
+  return (
+    <div
+      className={`music-row playlist-row ${selected ? "selected" : ""} ${current ? "current" : ""} ${over ? "drop" : ""}`}
+      onClick={() => openPlaylist(key)}
+      draggable
+      onDragStart={(e) => e.dataTransfer.setData(`text/x-playlist-${scope}`, p.id)}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes(`text/x-playlist-${scope}`)) (e.preventDefault(), setOver(true));
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const id = e.dataTransfer.getData(`text/x-playlist-${scope}`);
+        if (id) onDrop(id);
+      }}
+      title={p.name}
+    >
+      <span className="playlist-icon">{current && playing ? <Bars /> : "🎵"}</span>
+      <span className="music-row-name">
+        <span className="ellipsis" dir="auto">
+          {p.name}
+        </span>
+        <span className="music-row-meta">
+          {music} {music === 1 ? "track" : "tracks"}
+          {amb > 0 && ` · ${amb} 🌧`}
+          {files.downloading.length > 0 ? (
+            <span className="dl-inline"> · ⬇ {files.progress === null ? "…" : `${Math.round(files.progress * 100)}%`}</span>
+          ) : (
+            files.missing.length > 0 && <span className="dl-inline warn"> · {files.missing.length} not downloaded</span>
+          )}
+        </span>
+      </span>
+      <span className="music-row-actions" onClick={(e) => e.stopPropagation()}>
+        <button className="icon-btn music-play" title={`Play ${p.name}`} onClick={() => (current && playing ? togglePlay() : playPlaylist(key))}>
+          {current && playing ? "⏸" : "▶"}
+        </button>
+      </span>
+    </div>
+  );
 }
 
-/** A slider that updates while dragging and sends the value once the hand stops. */
-function LiveRange({ value, max, onCommit, title, className }: { value: number; max: number; onCommit: (v: number) => void; title: string; className?: string }) {
-  const [draft, setDraft] = useState<number | null>(null);
-  useEffect(() => {
-    if (draft === null) return;
-    const t = setTimeout(() => {
-      onCommit(draft);
-      setTimeout(() => setDraft(null), 1200);
-    }, 250);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft]);
+function NewPlaylist({ scope, onDone }: { scope: Scope; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const done = (save: boolean) => {
+    if (save && name.trim()) openPlaylist(createPlaylist(scope, name));
+    onDone();
+  };
   return (
     <input
-      type="range"
-      className={className}
-      min={0}
-      max={max || 1}
-      value={draft ?? value}
-      title={title}
-      onChange={(e) => setDraft(Number(e.target.value))}
+      className="new-playlist"
+      autoFocus
+      dir="auto"
+      placeholder="Playlist name, then ⏎"
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") done(true);
+        if (e.key === "Escape") done(false);
+      }}
+      onBlur={() => done(true)}
     />
   );
 }
 
-// ---- connect -------------------------------------------------------------------------
-
-function ConnectScreen() {
-  const saved = usePrefs((s) => s.spotify?.clientId ?? "");
-  const [clientId, setClientId] = useState(saved);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const connect = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await connectSpotify(clientId);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="music-connect">
-      <div className="music-connect-card">
-        <h2>🎵 Connect Spotify</h2>
-        <p>
-          Play your playlists from here. The tool remote-controls the Spotify app on this Mac (or any other Spotify device of yours), so keep Spotify
-          open. Spotify Premium is required.
-        </p>
-        <ol>
-          <li>
-            Open{" "}
-            <a href="#" onClick={(e) => (e.preventDefault(), void openUrl("https://developer.spotify.com/dashboard"))}>
-              developer.spotify.com/dashboard
-            </a>{" "}
-            and log in.
-          </li>
-          <li>
-            <b>Create app</b>: any name and description, Redirect URI <code>{REDIRECT_URI}</code>, and tick <b>Web API</b>.
-          </li>
-          <li>Copy the app's Client ID into the box below.</li>
-        </ol>
-        <div className="row">
-          <input
-            className="grow"
-            value={clientId}
-            placeholder="Client ID"
-            spellCheck={false}
-            onChange={(e) => setClientId(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && !busy && void connect()}
-          />
-          <button className="primary" disabled={busy || !clientId.trim()} onClick={() => void connect()}>
-            {busy ? "Waiting for Spotify…" : "Connect"}
-          </button>
-        </div>
-        {busy && <p className="hint">Your browser opened Spotify's permission page. Approve it there, then come back here.</p>}
-        {error && <div className="error small">{error}</div>}
-        <p className="hint">The Client ID and login stay in this Mac's app settings, never in the dungeon folder.</p>
-      </div>
-    </div>
-  );
-}
-
-// ---- left column --------------------------------------------------------------------
-
-function PlaylistRow({
-  item,
-  actions,
-  meta,
-  draggable,
-  onDragStart,
-  onDropHere,
-}: {
-  item: PlaylistRef | SpPlaylist;
-  actions?: ReactNode;
-  meta?: ReactNode;
-  draggable?: boolean;
-  onDragStart?: () => void;
-  onDropHere?: () => void;
-}) {
-  const open = useMusic((s) => s.open);
-  const contextUri = useMusic((s) => s.player?.contextUri);
-  const isPlaying = useMusic((s) => !!s.player?.isPlaying);
-  const uri = playlistUri(item.id);
-  const [over, setOver] = useState(false);
-  return (
-    <div
-      className={`music-row ${open?.kind === "playlist" && open.id === item.id ? "selected" : ""} ${contextUri === uri ? "current" : ""} ${over ? "drop" : ""}`}
-      onClick={() => void openPlaylist(item.id, item)}
-      draggable={draggable}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", item.id);
-        onDragStart?.();
-      }}
-      onDragOver={onDropHere ? (e) => (e.preventDefault(), setOver(true)) : undefined}
-      onDragLeave={() => setOver(false)}
-      onDrop={
-        onDropHere
-          ? (e) => {
-              e.preventDefault();
-              setOver(false);
-              onDropHere();
-            }
-          : undefined
-      }
-      title={item.name}
-    >
-      <Cover src={item.image} size={32} />
-      <span className="music-row-name">
-        {item.name}
-        {meta && <span className="music-row-meta">{meta}</span>}
-      </span>
-      <span className="music-row-actions" onClick={(e) => e.stopPropagation()}>
-        <button
-          className="icon-btn music-play"
-          title={contextUri === uri && isPlaying ? "Playing" : `Play ${item.name}`}
-          onClick={() => void playContext(uri)}
-        >
-          {contextUri === uri && isPlaying ? "♫" : "▶"}
-        </button>
-        {actions}
-      </span>
-    </div>
-  );
-}
-
-/** ＋ menu: pick one of your playlists or paste a Spotify link. */
-function AddPinned({ where }: { where: "dungeon" | "general" }) {
-  const mine = useMusic((s) => s.myPlaylists);
-  const pinned = useDoc((s) => s.dungeon?.playlists ?? EMPTY);
-  const general = usePrefs((s) => s.generalPlaylists);
-  const taken = new Set((where === "dungeon" ? pinned : general).map((p) => p.id));
-  const [filter, setFilter] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const q = filter.trim().toLowerCase();
-  const link = parseSpotifyLink(filter);
-
-  const addLink = async (close: () => void) => {
-    if (!link || link.kind !== "playlist") return setError("Paste a link to a Spotify playlist.");
-    const known = mine.find((p) => p.id === link.id) ?? (await getPlaylist(link.id).catch(() => null));
-    pin(where, known ?? { id: link.id, name: "Spotify playlist", image: null });
-    setFilter("");
-    close();
-  };
-
-  return (
-    <Dropdown label="＋" title={`Add a playlist to ${where === "dungeon" ? "this dungeon" : "General"}`} className="music-add">
-      {(close) => (
-        <div className="music-picker">
-          <input
-            autoFocus
-            placeholder="Filter your playlists, or paste a Spotify link"
-            value={filter}
-            onChange={(e) => (setFilter(e.target.value), setError(null))}
-            onKeyDown={(e) => e.key === "Enter" && link && void addLink(close)}
-          />
-          {error && <div className="error small">{error}</div>}
-          <div className="music-picker-list">
-            {link ? (
-              <button className="menu-item" onClick={() => void addLink(close)}>
-                ＋ Add the linked {link.kind}
-              </button>
-            ) : (
-              mine
-                .filter((p) => !q || p.name.toLowerCase().includes(q))
-                .map((p) => (
-                  <button
-                    key={p.id}
-                    className="menu-item"
-                    disabled={taken.has(p.id)}
-                    onClick={() => {
-                      pin(where, p);
-                      close();
-                    }}
-                  >
-                    <Cover src={p.image} size={24} /> <span className="grow ellipsis">{p.name}</span>
-                    {taken.has(p.id) && <span className="menu-meta">added</span>}
-                  </button>
-                ))
-            )}
-            {!link && mine.length === 0 && <div className="menu-empty">No playlists found in your Spotify library.</div>}
-          </div>
-        </div>
-      )}
-    </Dropdown>
-  );
-}
-
-function PinnedSection({ where, title, list, empty }: { where: "dungeon" | "general"; title: string; list: PlaylistRef[]; empty: string }) {
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
+function PlaylistSection({ scope, title, list, empty }: { scope: Scope; title: string; list: MusicPlaylist[]; empty: string }) {
+  const [adding, setAdding] = useState(false);
   return (
     <section className="music-section">
       <header>
         <span className="music-section-title">{title}</span>
-        <AddPinned where={where} />
+        <button className="icon-btn" title={`New playlist in ${title}`} onClick={() => setAdding(true)}>
+          ＋
+        </button>
       </header>
-      {list.length === 0 && <p className="hint">{empty}</p>}
-      {list.map((p, i) => (
-        <PlaylistRow
-          key={p.id}
-          item={p}
-          draggable
-          onDragStart={() => setDragFrom(i)}
-          onDropHere={() => dragFrom !== null && dragFrom !== i && reorderPinned(where, dragFrom, i)}
-          actions={
-            <button className="icon-btn danger-hover" title="Remove from this list (the playlist stays in Spotify)" onClick={() => unpin(where, p.id)}>
-              ✕
-            </button>
-          }
-        />
+      {list.map((p) => (
+        <PlaylistRow key={p.id} p={p} scope={scope} onDrop={(id) => movePlaylist(scope, id, p.id)} />
       ))}
-    </section>
-  );
-}
-
-function AllPlaylists() {
-  const mine = useMusic((s) => s.myPlaylists);
-  const loading = useMusic((s) => s.loadingPlaylists);
-  const pinned = useDoc((s) => s.dungeon?.playlists ?? EMPTY);
-  const general = usePrefs((s) => s.generalPlaylists);
-  const [open, setOpen] = useState(pinned.length + general.length === 0);
-  const inDungeon = new Set(pinned.map((p) => p.id));
-  const inGeneral = new Set(general.map((p) => p.id));
-  return (
-    <section className="music-section">
-      <header>
-        <button className="music-collapse" onClick={() => setOpen(!open)}>
-          <span className="caret">{open ? "▾" : "▸"}</span> All my playlists <span className="muted">{mine.length || ""}</span>
-        </button>
-        <button className="icon-btn" title="Reload your playlists from Spotify" onClick={() => void loadLibrary()} disabled={loading}>
-          ⟳
-        </button>
-      </header>
-      {open && loading && mine.length === 0 && <p className="hint">Loading…</p>}
-      {open &&
-        mine.map((p) => (
-          <PlaylistRow
-            key={p.id}
-            item={p}
-            meta={p.total !== null ? `${p.total} songs` : undefined}
-            actions={
-              <>
-                <button className="pin-btn" disabled={inDungeon.has(p.id)} title="Pin to this dungeon's list" onClick={() => pin("dungeon", p)}>
-                  {inDungeon.has(p.id) ? "✓" : "+"}Dungeon
-                </button>
-                <button className="pin-btn" disabled={inGeneral.has(p.id)} title="Pin to the General list (all dungeons)" onClick={() => pin("general", p)}>
-                  {inGeneral.has(p.id) ? "✓" : "+"}General
-                </button>
-              </>
-            }
-          />
-        ))}
+      {adding && <NewPlaylist scope={scope} onDone={() => setAdding(false)} />}
+      {!list.length && !adding && <p className="hint">{empty}</p>}
     </section>
   );
 }
@@ -355,7 +173,7 @@ function SfxSettings() {
       <header>
         <span className="music-section-title">Sound effects</span>
       </header>
-      <label className="menu-check" title="Sounds on room reveals, handouts and pings">
+      <label className="menu-check" title="Sounds on room reveals and handouts">
         <input type="checkbox" checked={enabled} onChange={(e) => update({ sfxEnabled: e.target.checked })} /> On
       </label>
       <div className="row">
@@ -397,253 +215,342 @@ function SfxSettings() {
 }
 
 function Sidebar() {
-  const pinned = useDoc((s) => s.dungeon?.playlists ?? EMPTY);
-  const general = usePrefs((s) => s.generalPlaylists);
-  const me = useMusic((s) => s.me);
+  const dungeonLists = useDoc((s) => s.dungeon?.musicPlaylists ?? EMPTY);
+  const hasDungeon = useUi((s) => !!s.dungeonDir);
+  const general = usePrefs((s) => s.globalPlaylists);
   return (
     <aside className="music-sidebar">
       <div className="music-sidebar-scroll">
-        <PinnedSection where="dungeon" title="This dungeon" list={pinned} empty="Pin playlists for this dungeon with ＋ (saved in the dungeon folder)." />
-        <PinnedSection where="general" title="General" list={general} empty="Pin playlists you use in every dungeon with ＋." />
-        <AllPlaylists />
+        {hasDungeon && (
+          <PlaylistSection scope="dungeon" title="This dungeon" list={dungeonLists} empty="Playlists saved with this dungeon (the list goes in the dungeon folder; the audio stays on this computer)." />
+        )}
+        <PlaylistSection scope="global" title="General" list={general} empty="Playlists for every dungeon." />
       </div>
       <SfxSettings />
-      <div className="music-account">
-        <span className="muted ellipsis">Spotify: {me?.name ?? "connected"}</span>
-        <button className="icon-btn" title="Log out of Spotify in this tool" onClick={disconnectSpotify}>
-          Disconnect
-        </button>
-      </div>
     </aside>
   );
 }
 
-// ---- open playlist -----------------------------------------------------------------------
+// ---- the open playlist -------------------------------------------------------------------------
 
-function TrackRow({ t, i, contextUri, actions }: { t: SpTrack; i: number; contextUri: string | null; actions?: ReactNode }) {
-  const current = useMusic((s) => s.player?.track?.uri === t.uri);
-  const isPlaying = useMusic((s) => !!s.player?.isPlaying);
-  const play = () => void (contextUri ? playContext(contextUri, { trackUri: t.uri }) : playTrack(t.uri));
+function PlaylistTrackRow({ t, i, pkey }: { t: TrackRef; i: number; pkey: PlaylistKey }) {
+  const cached = useDownloads((s) => !!s.cached[t.id]);
+  const isNow = useMusic((s) => s.now?.ref.id === t.id && s.now.playlist?.id === pkey.id);
+  const playing = useMusic((s) => s.playing);
+  const [over, setOver] = useState(false);
+  const play = () => (isNow ? togglePlay() : playPlaylist(pkey, { startId: t.id }));
   return (
-    <div className={`track-row ${current ? "current" : ""}`} onDoubleClick={play}>
+    <div
+      className={`track-row ${isNow ? "current" : ""} ${cached ? "" : "missing"} ${over ? "drop" : ""}`}
+      onDoubleClick={() => cached && play()}
+      draggable
+      onDragStart={(e) => e.dataTransfer.setData("text/x-track", t.id)}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("text/x-track")) (e.preventDefault(), setOver(true));
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const id = e.dataTransfer.getData("text/x-track");
+        if (id) moveInPlaylist(pkey, id, t.id);
+      }}
+    >
       <span className="track-num">
-        <span className="n">{current && isPlaying ? "♫" : i + 1}</span>
-        <button className="icon-btn music-play" title={`Play ${t.name}`} onClick={play}>
-          ▶
+        <span className="n">{isNow && playing ? <Bars /> : i + 1}</span>
+        <button className="icon-btn music-play" title={cached ? `Play ${t.title}` : "Not downloaded yet"} disabled={!cached} onClick={play}>
+          {isNow && playing ? "⏸" : "▶"}
         </button>
       </span>
       <Cover src={t.image} size={32} />
       <span className="track-title">
-        <span className="ellipsis">{t.name}</span>
-        <span className="muted ellipsis">{t.artists}</span>
+        <span className="ellipsis" dir="auto">
+          {t.title}
+        </span>
+        <span className="muted ellipsis small">{t.artist && t.artist !== sourceName(t) ? `${t.artist} · ${sourceName(t)}` : sourceName(t)}</span>
       </span>
-      <span className="track-album muted ellipsis">{t.album}</span>
-      <span className="track-actions">{actions}</span>
+      <RoleChip t={t} />
+      <span className="track-status">
+        <DownloadBadge t={t} />
+      </span>
+      <span className="track-actions">
+        <button className="icon-btn" title="Copy a link to play this track from a note" onClick={() => copyLink(trackMarkdown(t.title, t.id))}>
+          🔗
+        </button>
+        <AddToPlaylist t={t} />
+        <button className="icon-btn danger-hover" title="Remove from this playlist" onClick={() => removeFromPlaylist(pkey, t.id)}>
+          ✕
+        </button>
+      </span>
       <span className="track-time muted">{fmtTime(t.durationMs)}</span>
     </div>
   );
 }
 
-function OpenPanel() {
+function PlaylistHeader({ p, pkey }: { p: MusicPlaylist; pkey: PlaylistKey }) {
+  const overrides = usePrefs((s) => s.roleOverrides);
+  const hasDungeon = useUi((s) => !!s.dungeonDir);
+  const nowHere = useMusic((s) => s.now?.playlist?.id === p.id);
+  const playing = useMusic((s) => s.playing);
+  const files = usePlaylistFiles(p);
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(p.name);
+  const [size, setSize] = useState<number | null>(null);
+  const music = musicOf(p, overrides);
+  const amb = ambiencesOf(p, overrides);
+  const missingKey = files.missing.map((t) => t.id).join("|");
+  useEffect(() => {
+    setSize(null);
+    if (!files.missing.length) return;
+    let live = true;
+    backend
+      .audioProbe(files.missing.map((t) => t.url))
+      .then((sizes) => live && sizes.every((s) => s !== null) && setSize((sizes as number[]).reduce((a, b) => a + b, 0)))
+      .catch(() => {});
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingKey]);
+  const remove = async () => {
+    const ok = await confirmAsync(
+      <>
+        Delete the playlist <b dir="auto">{p.name}</b>? Its downloaded files stay until you remove unused downloads.
+      </>,
+      { confirmLabel: "Delete", danger: true },
+    );
+    if (ok) {
+      deletePlaylist(pkey);
+      openPlaylist(null);
+    }
+  };
+  return (
+    <header className="music-open-head">
+      <div className="playlist-art">🎵</div>
+      <div className="grow">
+        <div className="muted small">{pkey.scope === "dungeon" ? "Playlist · this dungeon" : "Playlist · general"}</div>
+        {renaming ? (
+          <input
+            className="playlist-rename"
+            autoFocus
+            dir="auto"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (renamePlaylist(pkey, name), setRenaming(false));
+              if (e.key === "Escape") setRenaming(false);
+            }}
+            onBlur={() => (renamePlaylist(pkey, name), setRenaming(false))}
+          />
+        ) : (
+          <h2 dir="auto" title="Double-click to rename" onDoubleClick={() => (setName(p.name), setRenaming(true))}>
+            {p.name}
+          </h2>
+        )}
+        <div className="muted small">
+          {music.length} {music.length === 1 ? "track" : "tracks"}
+          {amb.length > 0 && ` · ${amb.length} ${amb.length === 1 ? "ambience" : "ambiences"} (on the right)`}
+        </div>
+        <div className="row music-open-actions">
+          <button className="primary" disabled={!music.length} onClick={() => (nowHere ? togglePlay() : playPlaylist(pkey))}>
+            {nowHere && playing ? "⏸ Pause" : "▶ Play"}
+          </button>
+          <button disabled={music.length < 2} title="Play in random order" onClick={() => playPlaylist(pkey, { shuffle: true })}>
+            ⤮ Shuffle
+          </button>
+          {files.missing.length > 0 &&
+            (files.downloading.length ? (
+              <span className="dl-status">
+                ⬇ Downloading {files.downloading.length} of {files.missing.length}
+                {files.progress !== null && ` · ${Math.round(files.progress * 100)}%`}
+              </span>
+            ) : (
+              <button title="Download everything this playlist needs onto this computer" onClick={() => downloadPlaylist(pkey)}>
+                ⬇ Download {files.missing.length} missing{size ? ` (${fmtBytes(size)})` : ""}
+              </button>
+            ))}
+          <Dropdown label="⋯" title="More" align="left" className="playlist-menu">
+            {(close) => (
+              <>
+                <button className="menu-item" onClick={() => (close(), setName(p.name), setRenaming(true))}>
+                  ✎ Rename
+                </button>
+                <button className="menu-item" onClick={() => (close(), copyLink(playlistMarkdown(p.name, p.id)))}>
+                  🔗 Copy link for notes
+                </button>
+                {hasDungeon && (
+                  <button className="menu-item" onClick={() => (close(), openPlaylist(changeScope(pkey, pkey.scope === "dungeon" ? "global" : "dungeon")))}>
+                    {pkey.scope === "dungeon" ? "↗ Move to General (every dungeon)" : "↘ Move to this dungeon"}
+                  </button>
+                )}
+                <button className="menu-item danger" onClick={() => (close(), void remove())}>
+                  🗑 Delete playlist
+                </button>
+              </>
+            )}
+          </Dropdown>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function PlaylistPanel() {
   const open = useMusic((s) => s.open);
-  const pinned = useDoc((s) => s.dungeon?.playlists ?? EMPTY);
-  const general = usePrefs((s) => s.generalPlaylists);
-  const contextUri = useMusic((s) => s.player?.contextUri);
-  const isPlaying = useMusic((s) => !!s.player?.isPlaying);
-  const hasResults = useMusic((s) => !!s.results);
-  if (!open) {
+  const overrides = usePrefs((s) => s.roleOverrides);
+  useDoc((s) => s.dungeon?.musicPlaylists);
+  usePrefs((s) => s.globalPlaylists);
+  const p = getPlaylist(open);
+  if (!open || !p) {
     return (
       <div className="music-empty">
-        <p>Pick a playlist on the left.</p>
-        <p className="hint">▶ plays it (resuming where it was left). Links to Spotify playlists and songs in your notes play too.</p>
+        <p>
+          <b>Search</b> above for music and ambiences: ▶ plays music straight from the internet, and previews an ambience.
+        </p>
+        <p className="hint">
+          Add tracks to a playlist with ＋ (they are downloaded so the playlist plays offline). Save ambiences with ☆: they appear on the right as switches that loop until
+          you turn them off. Link a playlist or ambience from a note with <code>[[</code>.
+        </p>
       </div>
     );
   }
-  const name = open.meta?.name ?? open.ref?.name ?? "";
-  const image = open.meta?.image ?? open.ref?.image ?? null;
-  const pl = open.kind === "playlist" ? (open.meta as SpPlaylist | null) : null;
-  const sub = open.kind === "album" ? `Album · ${(open.meta as { artists?: string } | null)?.artists ?? ""}` : pl ? `Playlist · ${pl.ownerName}` : "Playlist";
-  const here = contextUri === open.uri;
-  const ref: PlaylistRef = { id: open.id, name: name || "Spotify playlist", image };
-  const editable = canEdit(pl);
-  const remove = async (t: SpTrack) => {
-    const ok = await confirmAsync(
-      <>
-        Remove <b>{t.name}</b> from <b>{name}</b> in Spotify?
-      </>,
-      { confirmLabel: "Remove", danger: true },
-    );
-    if (ok) void removeTrackFromPlaylist(open.id, t);
-  };
+  const music = musicOf(p, overrides);
   return (
     <div className="music-open">
-      {hasResults && (
-        <button className="icon-btn music-back" onClick={() => useMusic.getState().set({ center: "search" })}>
-          ← Search results
-        </button>
-      )}
-      <header className="music-open-head">
-        <Cover src={image} size={96} />
-        <div className="grow">
-          <div className="muted small">{sub}</div>
-          <h2>{name || "…"}</h2>
-          <div className="muted small">{open.loading ? "Loading…" : `${open.tracks.length} songs`}</div>
-          <div className="row music-open-actions">
-            <button className="primary" onClick={() => (here ? void togglePlay() : void playContext(open.uri))}>
-              {here && isPlaying ? "⏸ Pause" : "▶ Play"}
-            </button>
-            <button onClick={() => void playContext(open.uri, { resume: false })} title="Play from the first song">
-              ⏮ From the start
-            </button>
-            {open.kind === "playlist" && (
-              <>
-                {!pinned.some((p) => p.id === open.id) && <button onClick={() => pin("dungeon", pl ?? ref)}>＋ This dungeon</button>}
-                {!general.some((p) => p.id === open.id) && <button onClick={() => pin("general", pl ?? ref)}>＋ General</button>}
-              </>
-            )}
-            <button className="icon-btn" title="Open in Spotify" onClick={() => void openUrl(`https://open.spotify.com/${open.kind}/${open.id}`)}>
-              ↗ Spotify
-            </button>
-          </div>
-        </div>
-      </header>
-      {open.error && <div className="error small">{open.error}</div>}
+      <PlaylistHeader p={p} pkey={open} />
       <div className="track-list">
-        {open.tracks.map((t, i) => (
-          <TrackRow
-            key={`${t.uri}-${i}`}
-            t={t}
-            i={i}
-            contextUri={open.uri}
-            actions={
-              <>
-                <AddToPlaylist track={t} />
-                {editable && (
-                  <button className="icon-btn danger-hover" title="Remove from this playlist (in Spotify)" onClick={() => void remove(t)}>
-                    ✕
-                  </button>
-                )}
-              </>
-            }
-          />
+        {music.map((t, i) => (
+          <PlaylistTrackRow key={t.id} t={t} i={i} pkey={open} />
         ))}
+        {!music.length && <p className="hint">No music yet. Search above and press ＋ on a track to add it here.</p>}
       </div>
     </div>
   );
 }
 
-// ---- now playing ---------------------------------------------------------------------
+// ---- bottom bars ---------------------------------------------------------------------------------
+
+function PreviewBar() {
+  const preview = useMusic((s) => s.preview);
+  const pending = useDownloads((s) => (preview ? s.pending[preview.ref.id] : undefined));
+  if (!preview) return null;
+  const { ref, playing, positionMs, durationMs, saving } = preview;
+  const f = fraction(pending);
+  return (
+    <div className="preview-bar" role="region" aria-label="Ambience preview">
+      <span className="preview-label">🌧 Preview</span>
+      <span className="preview-title ellipsis" dir="auto" title={ref.title}>
+        <b>{ref.title}</b> <span className="muted">· {sourceName(ref)}</span>
+      </span>
+      <button className="icon-btn preview-play" title={playing ? "Pause the preview" : "Resume the preview"} onClick={() => previewAmbience(ref)} disabled={saving}>
+        {playing ? "⏸" : "▶"}
+      </button>
+      <span className="muted small">{fmtTime(positionMs)}</span>
+      <LiveRange className="grow preview-seek" value={positionMs} max={durationMs ?? 0} onCommit={seekPreview} title="Jump to a point in the preview" />
+      <span className="muted small">{fmtTime(durationMs)}</span>
+      {saving ? (
+        <span className="preview-saving">Saving… {f === null ? "" : `${Math.round(f * 100)}%`}</span>
+      ) : (
+        <button className="primary preview-save" title="Save it to your ambiences and keep it playing as a loop" onClick={() => saveAndAdopt(ref)}>
+          ☆ Save &amp; loop
+        </button>
+      )}
+      <button className="icon-btn" title="Stop the preview" onClick={stopPreview}>
+        ✕
+      </button>
+    </div>
+  );
+}
 
 const TRANSITIONS: { value: Transition; label: string }[] = [
   { value: "cut", label: "Immediate cut" },
-  { value: "short", label: "Short fade" },
-  { value: "slow", label: "Slow fade" },
+  { value: "short", label: "Short crossfade" },
+  { value: "slow", label: "Slow crossfade" },
 ];
 
-function DevicePicker() {
-  const devices = useMusic((s) => s.devices);
-  const current = useMusic((s) => s.player?.device);
+function Volume({ which }: { which: "music" | "ambience" }) {
+  const v = usePrefs((s) => (which === "music" ? s.musicVolume : s.ambienceVolume));
   return (
-    <div onMouseDown={() => void loadDevices()}>
-      <Dropdown label={<>🔈 {current?.name ?? "No device"}</>} title="Where the music plays" align="right" className="device-picker">
-        {(close) => (
-          <>
-            {devices.length === 0 && <div className="menu-empty">No Spotify devices. Open the Spotify app.</div>}
-            {devices.map((d) => (
-              <button
-                key={d.id}
-                className="menu-item"
-                onClick={() => {
-                  close();
-                  void switchDevice(d.id);
-                }}
-              >
-                {d.isActive ? "✓" : " "} {d.name} <span className="menu-meta">{d.type}</span>
-              </button>
-            ))}
-            <div className="menu-divider" />
-            <button
-              className="menu-item"
-              onClick={() => {
-                close();
-                void openSpotifyApp();
-              }}
-            >
-              Open Spotify on this Mac
-            </button>
-          </>
-        )}
-      </Dropdown>
-    </div>
+    <label className="np-volume" title={which === "music" ? "Music volume" : "Ambience volume (all ambiences)"}>
+      {which === "music" ? "♪" : "🌧"}
+      <input type="range" min={0} max={1} step={0.01} value={v} onChange={(e) => setVolume(which, Number(e.target.value))} />
+    </label>
   );
 }
 
 function NowPlayingBar() {
-  const player = useMusic((s) => s.player);
-  const noDevice = useMusic((s) => s.noDevice);
-  const switching = useMusic((s) => s.switching);
+  const now = useMusic((s) => s.now);
+  const playing = useMusic((s) => s.playing);
+  const position = useMusic((s) => s.positionMs);
+  const duration = useMusic((s) => s.durationMs);
+  const shuffle = useMusic((s) => s.shuffle);
+  const repeat = useMusic((s) => s.repeat);
+  const open = useMusic((s) => s.open);
   const transition = usePrefs((s) => s.musicTransition);
-  const progress = useProgress();
-  const track = player?.track;
-  const hasDevice = !!player?.device;
+  useDoc((s) => s.dungeon?.musicPlaylists);
+  const from = now?.playlist ? getPlaylist(now.playlist) : null;
+  const canPlay = !!now || !!open;
   return (
     <footer className="now-playing">
       <div className="np-track">
-        {track ? (
+        {now ? (
           <>
-            <Cover src={track.image} size={44} />
+            <Cover src={now.ref.image} size={44} />
             <div className="np-text">
-              <b className="ellipsis">{track.name}</b>
-              <span className="muted ellipsis">{track.artists}</span>
+              <b className="ellipsis" dir="auto">
+                {now.ref.title}
+              </b>
+              <span className="muted ellipsis small">
+                {now.loading ? (
+                  "Loading…"
+                ) : from ? (
+                  <a href="#" onClick={(e) => (e.preventDefault(), openPlaylist(now.playlist))}>
+                    from {from.name}
+                  </a>
+                ) : now.streaming ? (
+                  `streaming · ${sourceName(now.ref)}`
+                ) : (
+                  sourceName(now.ref)
+                )}
+              </span>
             </div>
           </>
         ) : (
-          <span className="muted">Nothing playing</span>
+          <span className="muted">No music playing</span>
         )}
       </div>
       <div className="np-center">
-        {hasDevice || !noDevice ? (
-          <>
-            <div className="np-buttons">
-              <button className={`icon-btn ${player?.shuffle ? "on" : ""}`} title="Shuffle" onClick={() => void toggleShuffle()} disabled={!player}>
-                ⤮
-              </button>
-              <button className="icon-btn" title="Previous" onClick={() => void skipPrevious()} disabled={!player}>
-                ⏮
-              </button>
-              <button className="np-play" title={player?.isPlaying ? "Pause" : "Play"} onClick={() => void togglePlay()} disabled={switching}>
-                {player?.isPlaying ? "⏸" : "▶"}
-              </button>
-              <button className="icon-btn" title="Next" onClick={() => void skipNext()} disabled={!player}>
-                ⏭
-              </button>
-            </div>
-            <div className="np-seek">
-              <span className="muted">{fmtTime(progress)}</span>
-              <LiveRange className="grow" value={progress} max={track?.durationMs ?? 0} onCommit={(v) => void seekTo(v)} title="Seek" />
-              <span className="muted">{fmtTime(track?.durationMs ?? 0)}</span>
-            </div>
-          </>
-        ) : (
-          <div className="np-nodevice">
-            <span>No Spotify app is open.</span>
-            <button className="primary" onClick={() => void openSpotifyApp()}>
-              Open Spotify
-            </button>
-          </div>
-        )}
+        <div className="np-buttons">
+          <button className={`icon-btn ${shuffle ? "on" : ""}`} title={shuffle ? "Shuffle is on" : "Shuffle"} onClick={toggleShuffle}>
+            ⤮
+          </button>
+          <button className="icon-btn" title="Previous (or back to the start)" onClick={skipPrevious} disabled={!now}>
+            ⏮
+          </button>
+          <button className="np-play" title={playing ? "Pause" : "Play"} onClick={togglePlay} disabled={!canPlay || now?.loading}>
+            {playing ? "⏸" : "▶"}
+          </button>
+          <button className="icon-btn" title="Next" onClick={skipNext} disabled={!now?.playlist}>
+            ⏭
+          </button>
+          <button
+            className={`icon-btn repeat ${repeat !== "off" ? "on" : ""}`}
+            title={repeat === "off" ? "Repeat: off (click: repeat the playlist)" : repeat === "all" ? "Repeat: the playlist (click: repeat this track)" : "Repeat: this track (click: off)"}
+            onClick={cycleRepeat}
+          >
+            ↻{repeat === "one" && <span className="repeat-one">1</span>}
+          </button>
+        </div>
+        <div className="np-seek">
+          <span className="muted">{fmtTime(now ? position : null)}</span>
+          <LiveRange className="grow" value={position} max={now ? (duration ?? 0) : 0} onCommit={seekMusic} title="Seek" />
+          <span className="muted">{fmtTime(now ? duration : null)}</span>
+        </div>
       </div>
       <div className="np-right">
-        {player?.device?.supportsVolume !== false && (
-          <span className="np-volume" title="Spotify volume">
-            🔊
-            <LiveRange value={player?.device?.volume ?? 0} max={100} onCommit={(v) => void changeVolume(v)} title="Spotify volume" />
-          </span>
-        )}
-        <DevicePicker />
+        <Volume which="music" />
+        <Volume which="ambience" />
         <select
           value={transition}
-          title="How the music changes when you switch playlists or songs"
+          title="How the music changes when you switch tracks or playlists"
           onChange={(e) => usePrefs.getState().update({ musicTransition: e.target.value as Transition })}
         >
           {TRANSITIONS.map((t) => (
@@ -657,22 +564,124 @@ function NowPlayingBar() {
   );
 }
 
+// ---- settings --------------------------------------------------------------------------------------
+
+function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const savedKey = usePrefs((s) => s.freesoundKey);
+  const [key, setKey] = useState(savedKey);
+  const [show, setShow] = useState(false);
+  const [usage, setUsage] = useState<{ files: number; bytes: number } | null>(null);
+  const catalogs = useMusic((s) => s.catalogs);
+  const refreshUsage = () => void backend.audioUsage().then(setUsage).catch(() => setUsage(null));
+  useEffect(refreshUsage, []);
+  const prune = async () => {
+    const keep = tracksToKeep();
+    const ok = await confirmAsync(
+      <>Delete downloaded audio that no playlist or saved ambience uses (including those of other dungeons opened on this computer)? It can be downloaded again any time.</>,
+      { confirmLabel: "Remove unused", danger: true },
+    );
+    if (!ok) return;
+    // Keep what is playing too.
+    const m = useMusic.getState();
+    const playingNow = [m.now?.ref, ...m.ambiences].filter((x): x is TrackRef => !!x).map((r) => ({ id: r.id, url: r.url }));
+    const removed = await backend.audioPrune([...keep, ...playingNow]);
+    forgetCached(new Set([...keep, ...playingNow].map((i) => i.id)));
+    useUi.getState().showToast(removed.files ? `Removed ${removed.files} files (${fmtBytes(removed.bytes)}).` : "Nothing to remove.");
+    refreshUsage();
+  };
+  const saveKey = () => {
+    usePrefs.getState().update({ freesoundKey: key.trim() });
+    useUi.getState().showToast(key.trim() ? "Freesound key saved." : "Freesound key removed.");
+  };
+  return (
+    <Modal title="Music sources & storage" onClose={onClose} size="medium">
+      <div className="music-settings">
+        <section>
+          <h3>Freesound key</h3>
+          <p className="hint">
+            With a free key, ambience search also covers{" "}
+            <a href="#" onClick={(e) => (e.preventDefault(), void openUrl("https://freesound.org"))}>
+              Freesound
+            </a>
+            . Log in there, open{" "}
+            <a href="#" onClick={(e) => (e.preventDefault(), void openUrl("https://freesound.org/apiv2/apply/"))}>
+              freesound.org/apiv2/apply
+            </a>
+            , create credentials and paste the <b>Client secret/Api key</b> here. It stays in this computer's settings only.
+          </p>
+          <div className="row">
+            <input
+              className="grow"
+              type={show ? "text" : "password"}
+              spellCheck={false}
+              placeholder="Freesound API key"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && saveKey()}
+            />
+            <button className="icon-btn" title={show ? "Hide" : "Show"} onClick={() => setShow(!show)}>
+              {show ? "🙈" : "👁"}
+            </button>
+            <button className="primary" disabled={key.trim() === savedKey} onClick={saveKey}>
+              Save
+            </button>
+          </div>
+        </section>
+        <section>
+          <h3>Downloads on this computer</h3>
+          <p className="hint">Playlists and saved ambiences are downloaded into the app's own folder (not into dungeons), so they play offline.</p>
+          <div className="row">
+            <span className="grow">{usage ? `${fmtBytes(usage.bytes)} in ${usage.files} ${usage.files === 1 ? "file" : "files"}` : "…"}</span>
+            <button onClick={() => void prune()}>Remove unused downloads</button>
+          </div>
+        </section>
+        <section>
+          <h3>Catalogs</h3>
+          <div className="row">
+            <span className="grow small">
+              Tabletop Audio: {catalogs.tta === "ok" ? "✓" : catalogs.tta === "loading" ? "loading…" : "⚠ not loaded"} · Incompetech:{" "}
+              {catalogs.incompetech === "ok" ? "✓" : catalogs.incompetech === "loading" ? "loading…" : "⚠ not loaded"}
+            </span>
+            <button onClick={() => void loadCatalogs({ force: true })}>Refresh</button>
+          </div>
+        </section>
+        <section>
+          <h3>Credits</h3>
+          <ul className="credits">
+            {Object.values(SOURCES).map((s) => (
+              <li key={s.name}>
+                {s.credit}{" "}
+                <a href="#" onClick={(e) => (e.preventDefault(), void openUrl(s.site))}>
+                  ↗
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Free for your home games. Each track's ↗ in search shows its page and license.</p>
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
 export function MusicView() {
   const loaded = usePrefs((s) => s.loaded);
-  const connected = usePrefs((s) => isConnected(s.spotify));
   const center = useMusic((s) => s.center);
+  const [settings, setSettings] = useState(false);
   if (!loaded) return <div className="music-view" />;
-  if (!connected) return <ConnectScreen />;
   return (
     <div className="music-view">
       <div className="music-body">
         <Sidebar />
         <main className="music-main">
-          <SearchBox />
-          <div className="music-center">{center === "search" ? <SearchResults /> : <OpenPanel />}</div>
+          <SearchBar onSettings={() => setSettings(true)} />
+          <div className="music-center">{center === "search" ? <SearchResults /> : <PlaylistPanel />}</div>
         </main>
+        <AmbiencePanel />
       </div>
+      <PreviewBar />
       <NowPlayingBar />
+      {settings && <SettingsDialog onClose={() => setSettings(false)} />}
     </div>
   );
 }

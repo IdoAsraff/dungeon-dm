@@ -6,7 +6,7 @@ that shows only the rooms the players know about. Everything outside them is bla
 
 The DM window has four views: **Dungeon** (the map), **Notes**, an Obsidian-like
 folder of linked markdown notes that also contains a generated document per level,
-**Music**, which plays your Spotify playlists, and **Combat**, a combat tracker linked to
+**Music**, with playlists and looping ambiences from free online sources, and **Combat**, a combat tracker linked to
 5e stat blocks (the free SRD monsters plus your own).
 
 Built with Tauri 2 (Rust), React, TypeScript, Konva (map canvas), CodeMirror 6
@@ -256,43 +256,65 @@ Content from later books isn't included — paste those stat blocks from your ow
 
 ### Music and sound effects
 
-**🎵 Music** (<kbd>⌘3</kbd>) remote-controls Spotify. The music plays in the Spotify app
-on this Mac (or another of your Spotify devices), so keep Spotify open. It needs
-**Spotify Premium**.
+**🎵 Music** (<kbd>⌘3</kbd>) plays music and ambiences from free online sources, in this
+app (no Spotify, no account). It has three columns: playlists on the left, search or the
+open playlist in the middle, and **🌧 Ambiences** on the right.
 
-- **Connecting (once).** At [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)
-  create an app: any name and description, Redirect URI
-  `http://127.0.0.1:8888/callback`, and tick **Web API**. Paste its **Client ID** on
-  the Connect screen and approve in the browser. The Client ID and login are kept in
-  this Mac's app settings, never in the dungeon folder. **Disconnect** is at the bottom
-  left.
-- **Playlists.** **This dungeon** (saved in the dungeon folder) and **General** (shared
-  by all dungeons) are your pinned playlists: ＋ adds one of yours or a pasted Spotify
-  link, ✕ removes it from the list (never from Spotify), and you drag rows to reorder.
-  **All my playlists** lists your whole library with **+Dungeon** / **+General**.
-- **Playing.** ▶ plays a playlist, resuming where it was last left while the app is
-  open; **⏮ From the start** ignores that. Click a playlist to see its songs; ▶ on a
-  song plays it within the playlist. The bar at the bottom has play/pause, previous and
-  next, shuffle, seek, volume, the device, and the **transition**: *Immediate cut*,
-  *Short fade* or *Slow fade* when switching music (pause and continue are always
-  immediate; devices without volume control always cut). If no Spotify app is open,
-  the bar offers **Open Spotify**.
-- **Toolbar.** While a song is loaded, the 🎵 tab shows its name, with ⏸ and ⏭ next to
-  it, on every view.
-- **Search** finds songs, playlists and albums. ▶ plays, ＋ adds a song to one of your
-  playlists, and found playlists can be pinned. In a playlist you own (or a
-  collaborative one) ✕ removes a song, after asking.
-- **Links in text.** In notes, room and level texts, `[[` also suggests your pinned
-  playlists (🎵) and inserts a link like `[🎵 Tavern](https://open.spotify.com/playlist/…)`.
-  Any Spotify playlist, song or album link (a markdown link or a pasted URL) shows a
-  ▶ button: click to play it, ⌘-click to show it in the Music view.
-- Some playlists made by Spotify (e.g. mixes) can be played but Spotify doesn't let
-  apps list their songs.
+- **Music and ambiences.** One music track plays at a time (switching crossfades, see
+  the transition menu: *Immediate cut*, *Short* or *Slow crossfade*). Ambiences (rain,
+  fire, a cave, a crowd…) are layered under it: up to 8 at once, each looping until you
+  turn it off. Every track has a **♪ Music** / **🌧 Ambience** label from its source;
+  clicking the label switches it (a dashed outline shows you changed it).
+- **Search** (the box at the top) covers [Tabletop Audio](https://tabletopaudio.com)
+  (500+ ten-minute ambiences and mood tracks) and [Incompetech](https://incompetech.com)
+  (Kevin MacLeod, 1,400+ tracks) by title, tags, mood, instruments and description;
+  with your free **Freesound** key (see below) it also covers thousands of ambient sounds
+  on [Freesound](https://freesound.org). **♪ Music** / **🌧 Ambience** next to the box
+  filter the results; clicking the active one again shows both. A filter with an empty
+  box lists everything of that kind. The catalogs are downloaded once a day.
+- **Playing from search.** ▶ on music plays it straight from the internet. ▶ on an
+  ambience **previews** it: a 🌧 Preview bar appears above the player bar (with a
+  scrubber), the music keeps playing, it plays once, and only one preview plays at a
+  time. **☆ Save & loop** (or ☆ on its row) saves it: once it is downloaded it becomes
+  a looping ambience, continuing from where the preview was.
+- **Ambiences column.** **Playing now** lists what is on, with ✕ and **Clear all**.
+  Below are your saved ambiences (one list for every dungeon, drag to reorder): click a
+  row to turn it on or off; **I / II / III** set its volume (low / medium / high); ⋯ has
+  *Copy link for notes*, *Use as music instead* and *Remove from my ambiences*.
+- **Playlists.** **This dungeon** (the list is saved in `dungeon.json`) and **General**
+  (every dungeon, kept in this computer's settings); ＋ makes one. ＋ on any track adds it
+  to a playlist (or a new one). Playlists hold music and ambiences: opening one shows its
+  music in the middle (drag to reorder, ✕ to remove, 🔗 copies a link to one track) and
+  highlights its ambiences at the top of the Ambiences column, where ＋ / ✕ add or remove
+  them and **Turn all on** starts them all. Opening or playing a playlist never turns
+  ambiences on by itself. Double-click a playlist's name (or ⋯) to rename, move it
+  between This dungeon and General, copy its link, or delete it.
+- **Offline.** Playlist tracks and saved ambiences are downloaded to this computer (the
+  app's own folder, never into the dungeon, so git stays small). A playlist plays its
+  downloaded tracks and skips the ones still downloading; on another computer, open the
+  playlist and click **⬇ Download N missing**. Only search results stream.
+- **Player bar** (bottom): shuffle, previous (or back to the start), play/pause, next,
+  repeat (playlist → track → off), seek, the music volume ♪, the ambience volume 🌧 and
+  the transition. If a site can't be streamed, the track is downloaded and then played.
+- **Toolbar.** While a track is loaded, the 🎵 tab shows its name with ⏸ and ⏭, and
+  🌧*N* while ambiences are on, on every view.
+- **⚙ Sources & storage** (next to the search box): your **Freesound key** (log in at
+  freesound.org, open [freesound.org/apiv2/apply](https://freesound.org/apiv2/apply/),
+  create credentials and paste the *Client secret/Api key*; it stays in this computer's
+  settings), how much space downloads take with **Remove unused downloads** (keeps
+  everything a playlist or saved ambience uses, including other dungeons opened on this
+  computer), refreshing the catalogs, and credits.
+- **Links in text.** In notes, room and level texts, `[[` also suggests your playlists
+  (🎵) and saved ambiences (🌧) and inserts a link like `[🎵 Tavern](music:playlist/…)` or
+  `[🌧 Rain](ambience:…)`. Click a playlist link to play it (⌘-click opens it in Music);
+  click an ambience link to turn it on or off (it lights up while it plays).
+  **Spotify links** (a markdown link or a pasted URL) stay green with 🎵 and show the
+  playlist's or song's name; clicking opens them in the Spotify app, or the browser.
 
 **Sound effects** play in the DM's speakers: a deep discovery sound when a room is
 revealed and a similar one when a handout is shown. The
 Music view has an on/off switch, a volume slider and **Test**. They are generated in
-the app (no sound files) and don't need Spotify.
+the app (no sound files).
 
 ## Dungeon format
 
@@ -301,7 +323,8 @@ A dungeon is a plain folder, easy to read and friendly to git:
 ```
 my-dungeon/
   dungeon.json                    name, level order, player-window state (focus, blackout,
-                                  rotation, compass, brightness), combat list and round, pinned playlists
+                                  rotation, compass, brightness), combat list and round, the dungeon's
+                                  music playlists (track lists only: the audio is downloaded per computer)
   assets/                         images (backgrounds, images in descriptions)
   notes/                          your notes: markdown files and folders (Obsidian-compatible)
     attachments/                  images pasted into notes
@@ -347,8 +370,7 @@ The first room is already revealed to the players.
 | `src/editor/*` | CodeMirror setup: live preview, folding, links, image paste, contexts |
 | `src/notes/*` | Notes: store, file tree, tabs, level documents, links/backlinks, search, peek |
 | `src/lib/wikiLinks.ts` | `[[link]]` parsing, resolution and rewriting on rename |
-| `src/spotify/*` | Spotify: PKCE login, Web API client, playback/fades/resume store, link parsing, a fake Spotify for tests |
-| `src/music/*` | Music view, search, toolbar mini-player |
+| `src/music/*` | Music: sources and search, the audio engine (crossfades, loops), playlists and saved ambiences, downloads, links in text, the Music view and toolbar mini-player |
 | `src/audio/*` | Synthesized sound effects and what triggers them |
 | `src/rules/*` | 5e stat blocks: format, SRD data, stat block notes, paste parser, views |
 | `src/combat/*` | Combat tab: list, inspector, cheat sheet, autocompletes |
@@ -367,3 +389,7 @@ Developer documentation (architecture, recipes for common changes, testing) is i
   [5e-bits/5e-database](https://github.com/5e-bits/5e-database) (MIT).
 - Combat cheat sheet: [crobi/dnd5e-quickref](https://github.com/crobi/dnd5e-quickref) (MIT).
 - Icons: [game-icons.net](https://game-icons.net) (CC BY 3.0).
+- Music and ambiences are not bundled; they are played from their sources:
+  [Tabletop Audio](https://tabletopaudio.com) (CC BY-NC-ND 4.0),
+  [Kevin MacLeod / incompetech.com](https://incompetech.com) (CC BY 4.0) and
+  [Freesound](https://freesound.org) (each sound under its author's Creative Commons license).

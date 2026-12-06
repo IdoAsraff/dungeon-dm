@@ -175,9 +175,9 @@ export function wikiLinkCompletion(context: CompletionContext): CompletionResult
       validFor: /^[^[\]\n#|]*$/,
     };
   }
-  // Pinned playlists replace the whole `[[...` with a markdown link.
-  const playlists = ctx.playlistCompletions().map((p) => ({
-    label: `🎵 ${p.name}`,
+  // Playlists and ambiences replace the whole `[[...` with a markdown link.
+  const playlists = ctx.musicCompletions().map((p) => ({
+    label: `${p.icon} ${p.name}`,
     detail: p.detail,
     type: "music",
     boost: -1,

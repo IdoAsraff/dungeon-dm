@@ -7,7 +7,13 @@ import { compareRoomLabels, nextRoomLabel, roomLabelError } from "./roomLabels";
 
 const dungeon: Dungeon = {
   name: "Test Crypt",
-  playlists: [{ id: "37i9dQZF1DX", name: "Tavern", image: null }],
+  musicPlaylists: [
+    {
+      id: "pl-tavern",
+      name: "Tavern",
+      tracks: [{ id: "tta:12", source: "tta", title: "Inn", artist: "Tabletop Audio", url: "https://sounds.tabletopaudio.com/12.mp3", durationMs: null, image: null, role: "ambience" }],
+    },
+  ],
   levels: [
     {
       id: "level-1",
@@ -148,6 +154,16 @@ describe("dungeon serialization", () => {
     const parsed = parseDungeon(files);
     expect(parsed.dungeon.levels[0].rooms.map((r) => r.title)).toEqual(["", ""]);
     expect(parsed.session).toEqual(DEFAULT_SESSION);
+  });
+
+  it("ignores the Spotify playlists older versions pinned, and bad playlist entries", () => {
+    const files = serializeDungeon(dungeon, session);
+    const dj = JSON.parse(files["dungeon.json"]);
+    dj.playlists = [{ id: "37i9dQZF1DX", name: "Tavern", image: null }];
+    dj.musicPlaylists = [...dj.musicPlaylists, { id: "pl-x", tracks: [{ id: "x", source: "spotify", url: "https://open.spotify.com/x" }] }, "junk"];
+    const parsed = parseDungeon({ ...files, "dungeon.json": JSON.stringify(dj) });
+    expect(parsed.dungeon.musicPlaylists).toEqual([...dungeon.musicPlaylists, { id: "pl-x", name: "Playlist", tracks: [] }]);
+    expect(JSON.parse(serializeDungeon(parsed.dungeon, session)["dungeon.json"]).playlists).toBeUndefined();
   });
 
   it("defaults empty room titles to the room label", () => {

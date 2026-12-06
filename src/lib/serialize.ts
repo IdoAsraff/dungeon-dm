@@ -15,7 +15,8 @@
  * producing a map of relative path -> file content, which lets the autosaver
  * write only the files that changed.
  */
-import { DEFAULT_SESSION, MAX_BRIGHTNESS, MIN_BRIGHTNESS, type BackgroundImage, type Combatant, type Dungeon, type Level, type PlaylistRef, type Point, type Room, type Session } from "../types";
+import { parsePlaylists } from "../music/playlists";
+import { DEFAULT_SESSION, MAX_BRIGHTNESS, MIN_BRIGHTNESS, type BackgroundImage, type Combatant, type Dungeon, type Level, type Point, type Room, type Session } from "../types";
 import { cleanRoomLabel } from "./roomLabels";
 import { toFileRelative, toRootRelative } from "./markdownPaths";
 import { normalizeCombatant } from "./combat";
@@ -30,7 +31,9 @@ interface DungeonJson {
   format: number;
   name: string;
   levels: string[];
-  playlists?: PlaylistRef[];
+  /** Old versions pinned Spotify playlists here; ignored now. */
+  playlists?: unknown;
+  musicPlaylists?: unknown;
   session?: Partial<Session>;
 }
 
@@ -83,7 +86,7 @@ export function serializeDungeon(dungeon: Dungeon, session: Session): FileMap {
     format: FORMAT_VERSION,
     name: dungeon.name,
     levels: dungeon.levels.map((l) => l.id),
-    playlists: dungeon.playlists,
+    musicPlaylists: dungeon.musicPlaylists,
     session: {
       focus: session.focus,
       playerLevelId: session.playerLevelId,
@@ -230,9 +233,7 @@ export function parseDungeon(files: FileMap): ParsedDungeon {
   const dungeon: Dungeon = {
     name: dj.name ?? "Untitled dungeon",
     levels,
-    playlists: Array.isArray(dj.playlists)
-      ? dj.playlists.filter((p) => p && typeof p.id === "string").map((p) => ({ id: p.id, name: String(p.name ?? ""), image: p.image ?? null }))
-      : [],
+    musicPlaylists: parsePlaylists(dj.musicPlaylists),
   };
   const s = dj.session ?? {};
   const focusValid =

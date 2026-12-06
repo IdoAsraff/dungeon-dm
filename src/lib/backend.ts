@@ -27,6 +27,17 @@ export interface NotesListing {
   attachments: string[];
 }
 
+/** A downloaded audio file in the app's audio folder. */
+export interface CachedAudio {
+  path: string;
+  size: number;
+}
+
+export interface AudioItem {
+  id: string;
+  url: string;
+}
+
 export const backend = {
   loadDungeon: (dir: string) => invoke<FileMap>("load_dungeon", { dir }),
   dungeonExists: (dir: string) => invoke<boolean>("dungeon_exists", { dir }),
@@ -54,7 +65,23 @@ export const backend = {
   showPlayerWindow: () => invoke<void>("show_player_window"),
   /** Exits the app (after the DM window saved everything). */
   quitApp: () => invoke<void>("quit_app"),
+  /** Which of these tracks are downloaded on this computer (id -> file). */
+  audioCached: (items: AudioItem[]) => invoke<Record<string, CachedAudio>>("audio_cached", { items }),
+  /** Downloads a track (progress arrives as `audio:progress` events). */
+  audioDownload: (id: string, url: string) => invoke<CachedAudio>("audio_download", { id, url }),
+  /** Download sizes in bytes (null when unknown). */
+  audioProbe: (urls: string[]) => invoke<(number | null)[]>("audio_probe", { urls }),
+  audioUsage: () => invoke<{ files: number; bytes: number }>("audio_usage"),
+  /** Deletes every downloaded file except these tracks'. */
+  audioPrune: (keep: AudioItem[]) => invoke<{ files: number; bytes: number }>("audio_prune", { keep }),
+  /** Opens a Spotify link in the Spotify app, or the browser without it. */
+  openSpotifyLink: (uri: string, url: string) => invoke<void>("open_spotify_link", { uri, url }),
 };
+
+/** URL the webview can load for a file anywhere on disk (allowed by the backend). */
+export function fileUrl(path: string): string {
+  return convertFileSrc(path);
+}
 
 const joinPath = (dir: string, rel: string) => `${dir.replace(/[\\/]+$/, "")}/${rel}`;
 

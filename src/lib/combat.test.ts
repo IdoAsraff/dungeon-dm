@@ -68,14 +68,14 @@ describe("combat list", () => {
       round: 3,
       turn: "b",
     };
-    const files = serializeDungeon({ name: "D", levels: [], playlists: [] }, session);
+    const files = serializeDungeon({ name: "D", levels: [], musicPlaylists: [] }, session);
     const back = parseDungeon(files).session;
     expect(back.combat).toEqual(session.combat);
     expect([back.round, back.turn]).toEqual([3, "b"]);
   });
 
   it("reads old combat lists", () => {
-    const files = serializeDungeon({ name: "D", levels: [], playlists: [] }, { ...DEFAULT_SESSION });
+    const files = serializeDungeon({ name: "D", levels: [], musicPlaylists: [] }, { ...DEFAULT_SESSION });
     const dj = JSON.parse(files["dungeon.json"]);
     dj.session.combat = [{ id: "x", name: "Old", hp: 4, side: "party" }, { name: "Bad" }];
     delete dj.session.round;
@@ -151,8 +151,8 @@ describe("sound effect triggers", () => {
     const { newlyRevealed } = await import("../audio/triggers");
     const room = (id: string, known: boolean) => ({ id, label: "1", title: "", polygon: [], readAloud: "", dmNotes: "", playerKnown: known });
     const level = (rooms: ReturnType<typeof room>[]) => ({ id: "L", name: "L", width: 1, height: 1, scale: 5, description: "", dmImage: null, playerImage: null, rooms, doors: [], objects: [] });
-    const a = { name: "D", levels: [level([room("r1", true), room("r2", false)])], playlists: [] };
-    const b = { name: "D", levels: [level([room("r1", true), room("r2", true)])], playlists: [] };
+    const a = { name: "D", levels: [level([room("r1", true), room("r2", false)])], musicPlaylists: [] };
+    const b = { name: "D", levels: [level([room("r1", true), room("r2", true)])], musicPlaylists: [] };
     expect(newlyRevealed(a, b)).toEqual(["r2"]);
     expect(newlyRevealed(b, a)).toEqual([]); // concealing is silent
     expect(newlyRevealed(null, b)).toEqual([]); // loading is silent

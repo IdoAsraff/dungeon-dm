@@ -8,9 +8,8 @@ import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, StateEffect, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, Direction, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
-import { getContext, headingOffset, type ResolvedImage } from "./context";
+import { getContext, headingOffset, type MusicLinkView, type ResolvedImage } from "./context";
 import { parseWikiLinks } from "../lib/wikiLinks";
-import { parseSpotifyLink } from "../spotify/links";
 import { rowBoundary } from "./commands";
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
@@ -77,32 +76,45 @@ class ImageWidget extends WidgetType {
   }
 }
 
-/** ▶ in front of a Spotify link, or a whole chip for a bare Spotify URL. */
-class SpotifyWidget extends WidgetType {
+const musicClass = (v: MusicLinkView) => `cm-music cm-music-${v.kind}${v.on ? " on" : ""}${v.missing ? " missing" : ""}`;
+
+/** A bare music URL (e.g. a Spotify link) shown as a chip with its name. */
+class MusicChipWidget extends WidgetType {
   constructor(
     readonly href: string,
-    readonly label: string | null,
+    readonly view: MusicLinkView,
   ) {
     super();
   }
-  eq(o: SpotifyWidget) {
-    return o.href === this.href && o.label === this.label;
+  eq(o: MusicChipWidget) {
+    return o.href === this.href && o.view.label === this.view.label && o.view.on === this.view.on && o.view.missing === this.view.missing;
   }
   toDOM() {
     const el = document.createElement("span");
-    el.className = this.label === null ? "cm-spotify-play" : "cm-spotify-chip";
-    el.dataset.spotify = this.href;
-    el.title = "Play · ⌘-click to show it in Music";
-    const play = document.createElement("span");
-    play.className = "cm-spotify-icon";
-    play.textContent = "▶";
-    el.append(play);
-    if (this.label !== null) {
-      const text = document.createElement("span");
-      text.className = "cm-spotify";
-      text.textContent = this.label;
-      el.append(text);
-    }
+    el.className = `${musicClass(this.view)} cm-music-chip`;
+    el.dataset.music = this.href;
+    el.title = this.view.title;
+    el.textContent = this.view.label;
+    return el;
+  }
+  ignoreEvent(e: Event) {
+    return e.type !== "mousedown";
+  }
+}
+
+/** The 🎵 in front of a Spotify link whose text has no icon of its own. */
+class MusicIconWidget extends WidgetType {
+  constructor(readonly href: string) {
+    super();
+  }
+  eq(o: MusicIconWidget) {
+    return o.href === this.href;
+  }
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = "cm-music cm-music-spotify cm-music-icon";
+    el.dataset.music = this.href;
+    el.textContent = "🎵 ";
     return el;
   }
   ignoreEvent(e: Event) {
@@ -252,11 +264,14 @@ function build(view: EditorView): DecorationSet {
             const open = marks[0];
             const close = marks[1];
             const href = url ? doc.sliceString(url.from, url.to) : "";
-            if (!touches(ref.from, ref.to) && url && parseSpotifyLink(href)) {
-              decos.push(Decoration.replace({ widget: new SpotifyWidget(href, null) }).range(open.from, open.to));
+            const music = url && !touches(ref.from, ref.to) ? ctx.musicLink(href) : null;
+            if (music) {
+              const text = doc.sliceString(open.to, close.from);
+              if (music.kind === "spotify" && !/^\s*(🎵|🎶|♪|♫)/u.test(text)) decos.push(Decoration.replace({ widget: new MusicIconWidget(href) }).range(open.from, open.to));
+              else decos.push(hide.range(open.from, open.to));
               decos.push(hide.range(close.from, ref.to));
               if (close.from > open.to)
-                decos.push(Decoration.mark({ class: "cm-spotify", attributes: { "data-spotify": href, title: "Play · ⌘-click to show it in Music" } }).range(open.to, close.from));
+                decos.push(Decoration.mark({ class: musicClass(music), attributes: { "data-music": href, title: music.title } }).range(open.to, close.from));
             } else if (!touches(ref.from, ref.to) && url) {
               decos.push(hide.range(open.from, open.to));
               decos.push(hide.range(close.from, ref.to));
@@ -281,9 +296,10 @@ function build(view: EditorView): DecorationSet {
           case "URL":
             if (!hasAncestor(node, ["Link", "Image"])) {
               const href = doc.sliceString(ref.from, ref.to);
-              if (parseSpotifyLink(href)) {
+              const music = ctx.musicLink(href);
+              if (music) {
                 if (touches(ref.from, ref.to)) decos.push(Decoration.mark({ class: "cm-link-src" }).range(ref.from, ref.to));
-                else decos.push(Decoration.replace({ widget: new SpotifyWidget(href, ctx.spotifyLabel(href)) }).range(ref.from, ref.to));
+                else decos.push(Decoration.replace({ widget: new MusicChipWidget(href, music) }).range(ref.from, ref.to));
                 return;
               }
               decos.push(Decoration.mark({ class: "cm-link", attributes: { "data-href": href } }).range(ref.from, ref.to));
@@ -581,13 +597,13 @@ export const linkClickSnap = [
 export const linkClicks = EditorView.domEventHandlers({
   mousedown(e, view) {
     if (e.button !== 0) return false;
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-href],[data-target],[data-tag],[data-spotify]");
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-href],[data-target],[data-tag],[data-music]");
     if (!el || !view.contentDOM.contains(el)) return false;
     const ctx = getContext(view.state);
     e.preventDefault();
-    if (el.dataset.spotify !== undefined) {
-      if (ctx.playSpotify) ctx.playSpotify(el.dataset.spotify, { open: e.metaKey || e.ctrlKey });
-      else ctx.openUrl(el.dataset.spotify);
+    if (el.dataset.music !== undefined) {
+      if (ctx.followMusicLink) ctx.followMusicLink(el.dataset.music, { open: e.metaKey || e.ctrlKey });
+      else ctx.openUrl(el.dataset.music);
     } else if (el.dataset.target !== undefined) {
       ctx.openWikiLink(el.dataset.target, el.dataset.heading || null, { newTab: e.metaKey || e.ctrlKey });
     } else if (el.dataset.href !== undefined) {

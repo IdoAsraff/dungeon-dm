@@ -12,7 +12,7 @@ import type { InspectorTarget } from "../combat/store";
 export type NavLocation =
   | { view: "dungeon"; levelId: string | null; selection: EntityRef | null; peek: DocRef | null }
   | { view: "notes"; tabId: string | null; doc: DocRef | null }
-  | { view: "music"; list: { kind: "playlist" | "album"; id: string } | null; search: boolean }
+  | { view: "music"; list: { kind: "playlist"; scope: "dungeon" | "global"; id: string } | null; search: boolean }
   | { view: "combat"; inspect: InspectorTarget | null };
 
 export interface NavStack {

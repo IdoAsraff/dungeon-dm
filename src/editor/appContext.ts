@@ -4,7 +4,7 @@
  */
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { playlistCompletions, playSpotifyLink, spotifyLinkLabel } from "../spotify/music";
+import { followMusicLink, musicCompletions, musicLinkInfo } from "../music/links";
 import { assetUrl, backend } from "../lib/backend";
 import { normalizePath } from "../lib/markdownPaths";
 import { useUi } from "../store/ui";
@@ -65,7 +65,7 @@ function common(
   origin: Origin,
 ): Pick<
   EditorContext,
-  "linkExists" | "openWikiLink" | "openUrl" | "openTag" | "showHandout" | "linkCompletions" | "headingCompletions" | "resolveEmbed" | "playSpotify" | "spotifyLabel" | "playlistCompletions"
+  "linkExists" | "openWikiLink" | "openUrl" | "openTag" | "showHandout" | "linkCompletions" | "headingCompletions" | "resolveEmbed" | "followMusicLink" | "musicLink" | "musicCompletions"
 > {
   return {
     resolveEmbed,
@@ -78,9 +78,9 @@ function common(
     showHandout: (path) => useSession.getState().showHandout(path),
     linkCompletions,
     headingCompletions,
-    playSpotify: playSpotifyLink,
-    spotifyLabel: spotifyLinkLabel,
-    playlistCompletions,
+    followMusicLink,
+    musicLink: musicLinkInfo,
+    musicCompletions,
   };
 }
 

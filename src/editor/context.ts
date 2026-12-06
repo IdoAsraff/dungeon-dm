@@ -24,11 +24,21 @@ export interface LinkCompletion {
   boost?: number;
 }
 
-export interface PlaylistCompletion {
+export interface MusicCompletion {
   name: string;
-  /** Markdown link inserted in place of `[[...`. */
+  /** 🎵 playlist, 🌧 ambience. */
+  icon: string;
   markdown: string;
   detail: string;
+}
+
+/** How a music link (Spotify, playlist, track, ambience) shows in text. */
+export interface MusicLinkView {
+  kind: "spotify" | "playlist" | "track" | "ambience";
+  label: string;
+  title: string;
+  on: boolean;
+  missing: boolean;
 }
 
 export interface EditorContext {
@@ -49,12 +59,12 @@ export interface EditorContext {
   showHandout: ((path: string) => void) | null;
   linkCompletions: () => LinkCompletion[];
   headingCompletions: (target: string) => LinkCompletion[];
-  /** Plays a Spotify link (with `open`, shows it in the Music view instead). */
-  playSpotify: ((url: string, opts: { open: boolean }) => void) | null;
-  /** What a bare Spotify URL shows as (e.g. the playlist's name). */
-  spotifyLabel: (url: string) => string;
-  /** Pinned playlists offered by the [[ autocomplete. */
-  playlistCompletions: () => PlaylistCompletion[];
+  /** Clicking a music link (with `open`, ⌘-click: show it in the Music view instead). */
+  followMusicLink: ((href: string, opts: { open: boolean }) => void) | null;
+  /** How a link shows if it is a music link (else null). */
+  musicLink: (href: string) => MusicLinkView | null;
+  /** Playlists and ambiences offered by the [[ autocomplete. */
+  musicCompletions: () => MusicCompletion[];
 }
 
 export const noopContext: EditorContext = {
@@ -69,9 +79,9 @@ export const noopContext: EditorContext = {
   showHandout: null,
   linkCompletions: () => [],
   headingCompletions: () => [],
-  playSpotify: null,
-  spotifyLabel: () => "Spotify",
-  playlistCompletions: () => [],
+  followMusicLink: null,
+  musicLink: () => null,
+  musicCompletions: () => [],
 };
 
 export const editorContext = Facet.define<EditorContext, EditorContext>({

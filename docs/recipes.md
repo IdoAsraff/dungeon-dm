@@ -28,7 +28,7 @@ play that should survive a restart but **not** be undone with ⌘Z.
 
 ## Add content to the dungeon document (undoable)
 
-Example: `playlists` on `Dungeon`, room `title`. Use this for things the DM *authors*.
+Example: `musicPlaylists` on `Dungeon`, room `title`. Use this for things the DM *authors*.
 
 1. `src/types.ts`: the field on `Dungeon` / `Level` / `Room`...
 2. `src/store/doc.ts`: an action on `DocState`. Mutate with immer `produce` like the existing
@@ -60,12 +60,12 @@ Example: `playlists` on `Dungeon`, room `title`. Use this for things the DM *aut
 
 ## Add an app-wide preference (not per dungeon)
 
-Example: `sfxVolume`, `musicTransition`, `generalPlaylists`.
+Example: `sfxVolume`, `musicTransition`, `globalPlaylists`.
 
 1. `src/lib/prefs.ts`: add it to `Prefs`, `DEFAULT_PREFS` and the validation in `load()`.
 2. Change it with `usePrefs.getState().update({ key: value })`. It saves through
    `update_settings`; Rust keeps unknown keys (`Settings.extra`), so no Rust change is needed.
-3. Never store secrets anywhere else. Spotify credentials stay in prefs.
+3. Never store secrets anywhere else. The Freesound key stays in prefs.
 
 ## Add a backend (Rust) command
 
@@ -109,7 +109,7 @@ put the content in an inner scrolling div so the handle doesn't scroll away (see
 
 ## Add a markdown feature (rendering in every text box)
 
-1. Decoration in `src/editor/livePreview.ts` (look at how wiki links or Spotify chips are
+1. Decoration in `src/editor/livePreview.ts` (look at how wiki links or music links are
    done: a `WidgetType` plus a click handler in `linkClicks`).
 2. If it needs app data or actions, add a member to `EditorContext` (`src/editor/context.ts`)
    and implement it in both `fieldContext` and `noteContext` (`src/editor/appContext.ts`).
@@ -125,9 +125,14 @@ put the content in an inner scrolling div so the handle doesn't scroll away (see
   local checkouts of the source repos (see the script's header) and the sandbox off. Keep the
   README credits up to date (CC-BY-4.0 attribution is required).
 
-## Use Spotify
+## Add a music source
 
-Add endpoints to `src/spotify/api.ts` and behavior to `src/spotify/music.ts`; teach
-`fakeSpotify.ts` the endpoint and test against it (`src/spotify/music.test.ts`). The real API
-answers some commands with odd bodies; `http.ts` already tolerates them. The user can't easily
-test new Spotify scopes: changing `SCOPES` in `auth.ts` means they must reconnect. Say so.
+1. `src/music/catalog.ts`: a `SourceId`, an entry in `SOURCES` (name, site, credit) and a
+   `fromX(data)` converter to `Track` (stable ids `"x:<id>"`, an https audio URL, a default
+   role). Unit-test it in `catalog.test.ts` with an excerpt of the real data.
+2. `src/music/sources.ts`: fetch it (a whole catalog like `CATALOGS`, or a live search like
+   `searchFreesound`), and add its URL to the HTTP allow list in
+   `src-tauri/capabilities/default.json`. Audio files themselves need no permission.
+3. `src/music/store.ts`: include it in `runSearch` / `catalogTracks`.
+4. Fake it in `tools/e2e/frame.ts` (`__musicFetch`) with audio from `fx/audio/`.
+5. README (*Music* and *Credits*): what it offers and its license.

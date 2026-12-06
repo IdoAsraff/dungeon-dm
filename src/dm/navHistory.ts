@@ -11,8 +11,9 @@ import { pathMovedListeners, showDocInTab, useNotes } from "../notes/store";
 import { useUi } from "../store/ui";
 import { useDoc } from "../store/doc";
 import { useSession } from "../store/session";
-import { useMusic, openAlbum, openPlaylist } from "../spotify/music";
+import { useMusic, openPlaylist } from "../music/store";
 import { useCombatUi } from "../combat/store";
+import { getPlaylist } from "../music/library";
 
 interface NavState {
   stack: NavStack;
@@ -35,7 +36,7 @@ export function currentLocation(): NavLocation {
     case "music": {
       const m = useMusic.getState();
       const search = m.center === "search";
-      return { view: "music", list: !search && m.open ? { kind: m.open.kind, id: m.open.id } : null, search };
+      return { view: "music", list: !search && m.open ? { kind: "playlist", scope: m.open.scope, id: m.open.id } : null, search };
     }
     case "combat":
       return { view: "combat", inspect: useCombatUi.getState().inspect };
@@ -58,7 +59,7 @@ export function locationExists(l: NavLocation): boolean {
     case "notes":
       return !l.doc || docExists(l.doc);
     case "music":
-      return true;
+      return !l.list || !!getPlaylist({ scope: l.list.scope, id: l.list.id });
     case "combat":
       return l.inspect?.kind !== "combatant" || useSession.getState().combat.some((c) => c.id === (l.inspect as { id: string }).id);
   }
@@ -104,9 +105,8 @@ function apply(l: NavLocation) {
     case "music": {
       const m = useMusic.getState();
       if (l.search) m.set({ center: "search" });
-      else if (l.list && !(m.open?.kind === l.list.kind && m.open.id === l.list.id)) {
-        void (l.list.kind === "playlist" ? openPlaylist(l.list.id) : openAlbum(l.list.id));
-      } else m.set({ center: "open" });
+      else if (l.list) openPlaylist({ scope: l.list.scope, id: l.list.id });
+      else m.set({ center: "open" });
       notes.set({ mainView: "music" });
       break;
     }

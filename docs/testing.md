@@ -13,9 +13,10 @@ npx vitest run src/lib/serialize.test.ts   # one file
 - Stores can be driven directly: `useDoc.getState().addRoom(...)`, `useSession.setState(...)`.
 - Modules that call the backend: mock it, like
   `vi.mock("../lib/backend", () => ({ backend: { updateSettings: async () => {}, getSettings: async () => ({}) } }))`
-  (see `src/spotify/music.test.ts`).
-- Spotify: `createFakeSpotify(...)` from `src/spotify/fakeSpotify.ts`, installed as
-  `globalThis.__spotifyFetch`. Its `log` records every request.
+  (see `src/music/store.test.ts`).
+- Music: `useFakeAudio(factory, clock)` from `src/music/store.ts` swaps the `<audio>` elements
+  for fakes (see the `FakeAudio` class in `store.test.ts` / `engine.test.ts`); sources can be
+  faked with `globalThis.__musicFetch`.
 - `src/lib/examples.test.ts` checks the **committed** `examples/sample-dungeon` still parses.
   It reads it from git HEAD on purpose, so the user's uncommitted play-test edits don't matter.
 
@@ -35,7 +36,8 @@ window and the player window**, and a mocked Tauri backend:
 - **Dungeon folder:** an in-memory copy of `examples/sample-dungeon`.
 - **Saves:** recorded.
 - **Events:** delivered between the two windows.
-- **Spotify:** the fake one.
+- **Music sources:** fakes (`__musicFetch` in `frame.ts`) whose audio is short tones generated
+  by `fixture.mjs` into `fx/audio/`; downloads are simulated (with progress events).
 
 Driver scripts control it over the Chrome DevTools Protocol. They:
 
@@ -69,8 +71,6 @@ as `shots/error.png`) and prints console errors from the app at the end.
 
 Options for `run(body, opts)`:
 
-- **`spotify: "connected"`** (the default) is logged in to the fake Spotify. **`"connect"`**
-  starts on the Connect screen, and the login flow works.
 - **`open: false`** stays on the start screen.
 - **`patch: (fx) => {...}`** edits the fixture before the app loads it. For example, add notes
   with `fx.notes["Stats/Goblin.md"] = "..."`, or change `fx.dungeon["dungeon.json"]` (parse it,
@@ -81,7 +81,7 @@ Members of `h`:
 | Member | What it does |
 | --- | --- |
 | `h.dm(js)` / `h.player(js)` | Run a function body inside that window and return a JSON value. `await` is allowed. Inside, `window.Konva` reaches the canvases. |
-| `h.top(js)` | Run in the harness page. It has `window.__saved` (every `save_files` write), `__playerData` (every payload sent to the player), `__calls` (backend commands), `__settings` and `__fake` (the fake Spotify: `devices`, `playlists`, `player`, `log`). |
+| `h.top(js)` | Run in the harness page. It has `window.__saved` (every `save_files` write), `__playerData` (every payload sent to the player), `__calls` (backend commands), `__settings`, and for music `__audioCache` (downloaded tracks), `__downloads`, `__openedSpotify`, and switches `__failStreams`, `__downloadsFail`, `__offline`, `__downloadMs`. |
 | `h.click(selector, text?, {modifiers, clickCount, frame})` | A real mouse click on the first element that matches and contains `text`. |
 | `h.clickAt(x, y)`, `h.drag(from, to)`, `h.locate(selector, text)` | Mouse input at page coordinates. The DM iframe is at (0,0) with size 1400×860; the player iframe is at (0,866) with size 960×600. |
 | `h.key("4", META)`, `h.key("Escape")`, `h.type("text")` | Keyboard input. `META`, `SHIFT` and `ALT` are exported. Call `h.focusDm()` after clicking into the player iframe. |
@@ -119,18 +119,21 @@ Notes and gotchas:
 - **Unmocked backend commands.** These return `null`: `import_asset`, `notes_move`,
   `notes_trash`, monitors and windows. If your feature depends on one, add a `case` in
   `tools/e2e/frame.ts`.
-- **Spotify fake IDs.** Playlist ids must be at least 10 characters, or Spotify link parsing
-  ignores them.
-- **No sound.** Headless Chrome has no audio output. Test sound triggers with unit tests.
+- **Music store from a driver.** `await import("/src/music/store.ts")` inside `h.dm(...)` is
+  the app's own module (Vite serves one instance): read `useMusic.getState()` or
+  `audioEngine()` (see `tools/e2e/music.mjs`).
+- **Sound.** Headless Chrome plays the generated tones silently (`--autoplay-policy` is set),
+  so playheads move. Sound effects (WebAudio) are tested with unit tests.
 - **Toolbar width.** To check the toolbar still fits one row, compare
   `document.querySelector(".toolbar").getBoundingClientRect().height` before and after your
-  change. Do it with a song loaded (`spotify: "connected"`, then play something).
+  change. Do it with a track and ambiences playing (as `tools/e2e/music.mjs` does).
 
 ### What it can't test
 
 These have no e2e coverage:
 
-- the real Spotify account;
+- the real music sources (Tabletop Audio, Incompetech, Freesound) and real downloads;
+- WebKit's (macOS) and WebView2's (Windows) audio playback;
 - real multi-monitor and fullscreen;
 - native file dialogs;
 - the Rust side.

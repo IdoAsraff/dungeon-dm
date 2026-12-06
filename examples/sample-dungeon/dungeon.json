@@ -4,7 +4,7 @@
   "levels": [
     "level-1"
   ],
-  "playlists": [],
+  "musicPlaylists": [],
   "session": {
     "focus": null,
     "playerLevelId": "level-1",

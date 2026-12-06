@@ -360,91 +360,239 @@ fn notes_trash(dir: String, path: String) -> Result<String, String> {
 }
 
 // ---------------------------------------------------------------------------
-// Spotify login (OAuth with PKCE via a one-shot loopback redirect)
+// Music: downloaded audio (the offline cache) and Spotify links
 // ---------------------------------------------------------------------------
 
-const SPOTIFY_REDIRECT_ADDR: &str = "127.0.0.1:8888";
-
-fn callback_page(ok: bool) -> String {
-    let (title, text) = if ok {
-        ("Spotify connected", "You can close this tab and go back to Dungeon DM.")
-    } else {
-        ("Spotify was not connected", "Go back to Dungeon DM and try again.")
-    };
-    let body = format!(
-        "<!doctype html><meta charset=utf-8><title>{title}</title>\
-         <body style=\"font-family:-apple-system,sans-serif;background:#16181d;color:#e6e3dc;\
-         display:flex;align-items:center;justify-content:center;height:90vh\">\
-         <div style=\"text-align:center\"><h1>{title}</h1><p>{text}</p></div>"
-    );
-    format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        body.len(),
-        body
-    )
+/// Where downloaded music and ambiences live on this computer (not in any dungeon).
+fn audio_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|d| d.join("audio")).map_err(|e| e.to_string())
 }
 
-/// Waits for Spotify to redirect the browser to /callback and returns the
-/// query string (code or error, plus state). Gives up after `timeout`.
-fn wait_for_callback(listener: std::net::TcpListener, timeout: std::time::Duration) -> Result<String, String> {
-    use std::io::{Read, Write};
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                let _ = stream.set_nonblocking(false);
-                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 2048];
-                while !buf.windows(4).any(|w| w == b"\r\n\r\n") && buf.len() < 16384 {
-                    match stream.read(&mut chunk) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => buf.extend_from_slice(&chunk[..n]),
-                    }
-                }
-                let request = String::from_utf8_lossy(&buf);
-                let target = request.split_whitespace().nth(1).unwrap_or("");
-                if let Some(query) = target.strip_prefix("/callback?") {
-                    let ok = query.split('&').any(|p| p.starts_with("code="));
-                    let _ = stream.write_all(callback_page(ok).as_bytes());
-                    return Ok(query.to_string());
-                }
-                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+/// A stable, safe file name for a track id ("tta:536", "incompetech:The Britons"...),
+/// keeping the audio file's extension from its URL.
+fn audio_file_name(id: &str, url: &str) -> String {
+    let mut base: String = id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    base.truncate(80);
+    // FNV-1a, so ids that sanitize to the same text still get different files.
+    let mut hash: u32 = 0x811c9dc5;
+    for b in id.bytes() {
+        hash ^= b as u32;
+        hash = hash.wrapping_mul(0x01000193);
+    }
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    let ext = path
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()))
+        .filter(|e| ["mp3", "ogg", "oga", "wav", "flac", "m4a", "aac", "opus", "webm"].contains(&e.as_str()))
+        .unwrap_or_else(|| "mp3".into());
+    format!("{base}-{hash:08x}.{ext}")
+}
+
+#[derive(Deserialize)]
+struct AudioItem {
+    id: String,
+    url: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct CachedAudio {
+    path: String,
+    size: u64,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct AudioUsage {
+    files: u64,
+    bytes: u64,
+}
+
+fn cached_file(dir: &Path, item: &AudioItem) -> Option<CachedAudio> {
+    let p = dir.join(audio_file_name(&item.id, &item.url));
+    let meta = fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() > 0)?;
+    Some(CachedAudio { path: p.to_string_lossy().into_owned(), size: meta.len() })
+}
+
+/// Which of these tracks are downloaded (id -> file).
+#[tauri::command]
+fn audio_cached(app: AppHandle, items: Vec<AudioItem>) -> Result<HashMap<String, CachedAudio>, String> {
+    let dir = audio_dir(&app)?;
+    Ok(items.iter().filter_map(|i| cached_file(&dir, i).map(|c| (i.id.clone(), c))).collect())
+}
+
+fn http_client() -> &'static tauri_plugin_http::reqwest::Client {
+    static CLIENT: std::sync::OnceLock<tauri_plugin_http::reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        tauri_plugin_http::reqwest::Client::builder()
+            .user_agent("DungeonDM/1.0 (tabletop tool)")
+            .connect_timeout(std::time::Duration::from_secs(20))
+            .build()
+            .expect("http client")
+    })
+}
+
+/// Downloads a track into the audio folder (no-op if it is already there). Emits
+/// `audio:progress` ({id, received, total}) while it runs.
+#[tauri::command]
+async fn audio_download(app: AppHandle, id: String, url: String) -> Result<CachedAudio, String> {
+    use std::io::Write;
+    if !url.starts_with("https://") {
+        return Err("only https downloads are allowed".into());
+    }
+    let dir = audio_dir(&app)?;
+    let item = AudioItem { id: id.clone(), url: url.clone() };
+    if let Some(c) = cached_file(&dir, &item) {
+        return Ok(c);
+    }
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let target = dir.join(audio_file_name(&id, &url));
+    let part = target.with_extension(format!("{}.part", std::process::id()));
+    let mut resp = http_client()
+        .get(&url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("download failed: {e}"))?;
+    let total = resp.content_length();
+    let mut file = fs::File::create(&part).map_err(|e| e.to_string())?;
+    let mut received: u64 = 0;
+    let mut last = std::time::Instant::now();
+    let result: Result<(), String> = async {
+        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("download failed: {e}"))? {
+            file.write_all(&chunk).map_err(|e| e.to_string())?;
+            received += chunk.len() as u64;
+            if last.elapsed() > std::time::Duration::from_millis(250) {
+                last = std::time::Instant::now();
+                let _ = app.emit("audio:progress", serde_json::json!({ "id": id, "received": received, "total": total }));
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                if std::time::Instant::now() > deadline {
-                    return Err("Timed out waiting for Spotify. Try connecting again.".into());
-                }
-                std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        file.sync_all().map_err(|e| e.to_string())?;
+        if received == 0 {
+            return Err("download failed: empty file".into());
+        }
+        Ok(())
+    }
+    .await;
+    drop(file);
+    if let Err(e) = result {
+        let _ = fs::remove_file(&part);
+        return Err(e);
+    }
+    fs::rename(&part, &target).map_err(|e| e.to_string())?;
+    let _ = app.emit("audio:progress", serde_json::json!({ "id": id, "received": received, "total": received }));
+    Ok(CachedAudio { path: target.to_string_lossy().into_owned(), size: received })
+}
+
+/// Sizes of files to download (HEAD requests; None when the server doesn't say).
+#[tauri::command]
+async fn audio_probe(urls: Vec<String>) -> Vec<Option<u64>> {
+    let mut out = Vec::with_capacity(urls.len());
+    for chunk in urls.chunks(6) {
+        let sizes = futures_join(chunk.iter().cloned().map(|u| async move {
+            if !u.starts_with("https://") {
+                return None;
             }
-            Err(e) => return Err(e.to_string()),
+            let r = http_client().head(&u).timeout(std::time::Duration::from_secs(10)).send().await.ok()?;
+            r.error_for_status().ok()?.content_length()
+        }))
+        .await;
+        out.extend(sizes);
+    }
+    out
+}
+
+/// Runs futures concurrently (a tiny `join_all`, to avoid a dependency).
+async fn futures_join<F: std::future::Future<Output = T> + Send + 'static, T: Send + 'static>(futs: impl Iterator<Item = F>) -> Vec<T> {
+    let handles: Vec<_> = futs.map(tauri::async_runtime::spawn).collect();
+    let mut out = Vec::with_capacity(handles.len());
+    for h in handles {
+        out.push(h.await.expect("task"));
+    }
+    out
+}
+
+fn audio_usage_in(dir: &Path) -> AudioUsage {
+    let mut usage = AudioUsage::default();
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if let Ok(m) = e.metadata() {
+            if m.is_file() {
+                usage.files += 1;
+                usage.bytes += m.len();
+            }
         }
     }
+    usage
 }
 
-/// Opens Spotify's authorization page in the browser and returns the query
-/// string Spotify redirects back with (to http://127.0.0.1:8888/callback).
+/// How much space downloaded audio takes on this computer.
 #[tauri::command]
-async fn spotify_authorize(app: AppHandle, auth_url: String) -> Result<String, String> {
-    use tauri_plugin_opener::OpenerExt;
-    if !auth_url.starts_with("https://accounts.spotify.com/authorize?") {
-        return Err("unexpected authorization URL".into());
+fn audio_usage(app: AppHandle) -> Result<AudioUsage, String> {
+    Ok(audio_usage_in(&audio_dir(&app)?))
+}
+
+/// Deletes every downloaded file except `keep`'s. Returns what was removed.
+fn prune_audio(dir: &Path, keep: &[AudioItem]) -> AudioUsage {
+    let keep: std::collections::HashSet<String> = keep.iter().map(|i| audio_file_name(&i.id, &i.url)).collect();
+    let mut removed = AudioUsage::default();
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Ok(m) = e.metadata() else { continue };
+        if m.is_file() && !keep.contains(&name) && fs::remove_file(e.path()).is_ok() {
+            removed.files += 1;
+            removed.bytes += m.len();
+        }
     }
-    let listener = std::net::TcpListener::bind(SPOTIFY_REDIRECT_ADDR).map_err(|e| {
-        format!("Could not listen on {SPOTIFY_REDIRECT_ADDR} ({e}). Is another app using port 8888?")
-    })?;
-    app.opener().open_url(&auth_url, None::<&str>).map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || wait_for_callback(listener, std::time::Duration::from_secs(300)))
-        .await
-        .map_err(|e| e.to_string())?
+    removed
 }
 
-/// Launches (or brings forward) the Spotify desktop app.
 #[tauri::command]
-fn open_spotify(app: AppHandle) -> Result<(), String> {
+fn audio_prune(app: AppHandle, keep: Vec<AudioItem>) -> Result<AudioUsage, String> {
+    Ok(prune_audio(&audio_dir(&app)?, &keep))
+}
+
+/// Opens a Spotify link in the Spotify app if it is installed, else in the browser.
+#[tauri::command]
+fn open_spotify_link(app: AppHandle, uri: String, url: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url("spotify:", None::<&str>).map_err(|e| e.to_string())
+    if !uri.starts_with("spotify:") || !url.starts_with("https://open.spotify.com/") {
+        return Err("not a Spotify link".into());
+    }
+    if open_in_spotify_app(&app, &uri) {
+        return Ok(());
+    }
+    app.opener().open_url(&url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn open_in_spotify_app(_app: &AppHandle, uri: &str) -> bool {
+    // `open` fails when no app handles spotify: links.
+    std::process::Command::new("open").arg(uri).status().map(|s| s.success()).unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+fn open_in_spotify_app(app: &AppHandle, uri: &str) -> bool {
+    use std::os::windows::process::CommandExt;
+    use tauri_plugin_opener::OpenerExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let installed = std::process::Command::new("reg")
+        .args(["query", r"HKCR\spotify"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    installed && app.opener().open_url(uri, None::<&str>).is_ok()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn open_in_spotify_app(_app: &AppHandle, _uri: &str) -> bool {
+    false
 }
 
 /// Reads a text file inside the dungeon (None if it does not exist).
@@ -468,7 +616,7 @@ struct Settings {
     dm_monitor: Option<String>,
     player_monitor: Option<String>,
     player_fullscreen: bool,
-    /// Frontend preferences (sound effects, music, Spotify login...) kept as-is.
+    /// Frontend preferences (sound effects, music, playlists...) kept as-is.
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -657,6 +805,11 @@ pub fn run() {
                 place_on_monitor(&dm, settings.dm_monitor.as_deref());
             }
             app.manage(AppState { settings: Mutex::new(settings) });
+            // Downloaded music plays from the audio folder through the asset protocol.
+            if let Ok(dir) = audio_dir(app.handle()) {
+                let _ = fs::create_dir_all(&dir);
+                allow_assets(app.handle(), &dir);
+            }
             Ok(())
         })
         .on_window_event(|window, event| match (window.label(), event) {
@@ -685,8 +838,12 @@ pub fn run() {
             notes_move,
             notes_trash,
             read_text,
-            spotify_authorize,
-            open_spotify,
+            audio_cached,
+            audio_download,
+            audio_probe,
+            audio_usage,
+            audio_prune,
+            open_spotify_link,
             get_settings,
             update_settings,
             list_monitors,
@@ -829,23 +986,25 @@ mod tests {
     }
 
     #[test]
-    fn captures_the_spotify_callback() {
-        use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let waiter = std::thread::spawn(move || wait_for_callback(listener, std::time::Duration::from_secs(5)));
-        // A stray favicon request first, then the real redirect.
-        let mut s = std::net::TcpStream::connect(addr).unwrap();
-        s.write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
-        let mut resp = String::new();
-        s.read_to_string(&mut resp).unwrap();
-        assert!(resp.starts_with("HTTP/1.1 404"));
-        let mut s = std::net::TcpStream::connect(addr).unwrap();
-        s.write_all(b"GET /callback?code=abc&state=xyz HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
-        let mut resp = String::new();
-        s.read_to_string(&mut resp).unwrap();
-        assert!(resp.contains("Spotify connected"));
-        assert_eq!(waiter.join().unwrap().unwrap(), "code=abc&state=xyz");
+    fn names_audio_files() {
+        let a = audio_file_name("incompetech:The Britons", "https://x/mp3-royaltyfree/The%20Britons.mp3");
+        assert!(a.starts_with("incompetech_The_Britons-") && a.ends_with(".mp3"), "{a}");
+        assert_ne!(a, audio_file_name("incompetech:The_Britons", "https://x/The_Britons.mp3"));
+        assert!(audio_file_name("freesound:1", "https://cdn.freesound.org/previews/0/1-hq.ogg?x=1").ends_with(".ogg"));
+        assert!(audio_file_name("x:../../etc", "https://x/stream").ends_with(".mp3"));
+        assert!(!audio_file_name("x:../../etc", "https://x/a.mp3").contains('/'));
+    }
+
+    #[test]
+    fn prunes_unused_audio() {
+        let tmp = tempfile::tempdir().unwrap();
+        let keep = AudioItem { id: "tta:1".into(), url: "https://s/1.mp3".into() };
+        fs::write(tmp.path().join(audio_file_name(&keep.id, &keep.url)), b"keep").unwrap();
+        fs::write(tmp.path().join("old-00000000.mp3"), b"gone!").unwrap();
+        assert!(cached_file(tmp.path(), &keep).is_some());
+        let removed = prune_audio(tmp.path(), &[keep]);
+        assert_eq!((removed.files, removed.bytes), (1, 5));
+        assert_eq!(audio_usage_in(tmp.path()).files, 1);
     }
 
     #[test]

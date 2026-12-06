@@ -8,7 +8,7 @@ user's side; its *Code layout* table lists what lives in each folder.
 ```
 ┌─────────────── Tauri app (one Rust process) ───────────────┐
 │ src-tauri/src/lib.rs: folder I/O, settings, windows,        │
-│ Spotify login callback                                      │
+│ music downloads (offline audio cache)                       │
 │                                                             │
 │  ┌── webview "dm" ──────────┐  events   ┌── webview "player" ──┐
 │  │ DmApp (src/dm/DmApp.tsx) │ ────────▶ │ PlayerApp            │
@@ -22,21 +22,23 @@ user's side; its *Code layout* table lists what lives in each folder.
   the window label (`dm` / `player`, declared in `src-tauri/tauri.conf.json`).
 - The **DM window owns all state**. The player window only receives a `PlayerData` snapshot
   and sends back its viewport. It never reads the dungeon folder itself.
-- There is no server. All network traffic is the Spotify Web API (through
-  `@tauri-apps/plugin-http`, which is limited to Spotify hosts in
-  `src-tauri/capabilities/default.json`).
+- There is no server. Network traffic is the music sources: the Tabletop Audio and
+  Incompetech catalogs, Freesound search and Spotify's public link-name lookup (through
+  `@tauri-apps/plugin-http`, limited to those URLs in `src-tauri/capabilities/default.json`),
+  audio files streamed by `<audio>` elements, and downloads done in Rust (`audio_download`).
 
 ## Stores (Zustand)
 
 | Store | File | What | Saved where |
 | --- | --- | --- | --- |
-| `useDoc` | `src/store/doc.ts` | The `Dungeon` (levels, rooms, doors, objects, texts, pinned playlists). Every change goes through an action here. **Undoable** (zundo + immer; typing in one field within 1.5s is merged into one undo step via `coalesceKey`). | Dungeon folder (autosave) |
+| `useDoc` | `src/store/doc.ts` | The `Dungeon` (levels, rooms, doors, objects, texts, the dungeon's music playlists). Every change goes through an action here. **Undoable** (zundo + immer; typing in one field within 1.5s is merged into one undo step via `coalesceKey`). | Dungeon folder (autosave) |
 | `useSession` | `src/store/session.ts` | Live play state: player focus/level, blackout, rotation, compass, brightness, the combat list/round/turn. Also `handout` and `viewCommand`, which are not saved. **Not undoable.** | `dungeon.json` → `session` (only the fields in `persistedSession`) |
 | `useUi` | `src/store/ui.ts` | DM-window UI: open dungeon dir, current level, selection, drawing mode, dialogs, toast, the player viewport. | Not saved |
 | `useNotes` | `src/notes/store.ts` | Notes files (in memory), tabs, folds, peek, search, and `mainView` (`dungeon`/`notes`/`music`/`combat`). | Notes: `notes/*.md` (each saved on its own timer). Tabs/folds: `.dungeon-dm/workspace.json` |
 | (none) | `src/lib/uiZoom.ts` | ⌘+/⌘−/⌘0 zoom of the DM window's webview (`setZoom`; the player window keeps plain +/− for its map). | DM window `localStorage` (`dm-ui-zoom`) |
-| `usePrefs` | `src/lib/prefs.ts` | App-wide settings: sound effects, music transition, "General" playlists, the Spotify login. | Rust `Settings` (the app's config dir on this Mac, not the dungeon) |
-| `useMusic` | `src/spotify/music.ts` | Spotify library, open playlist, search, playback state, resume positions. | Not saved (resume points last while the app is open) |
+| `usePrefs` | `src/lib/prefs.ts` | App-wide settings: sound effects, music/ambience volumes and transition, "General" playlists, saved ambiences and their I/II/III levels, music↔ambience overrides, the Freesound key, each dungeon's track list (for pruning downloads). | Rust `Settings` (the app's config dir on this computer, not the dungeon) |
+| `useMusic` | `src/music/store.ts` | Search (query, filter, results), the open playlist, what plays (music, ambiences, preview) and the playheads. | Not saved |
+| `useDownloads` | `src/music/downloads.ts` | Which tracks are downloaded, the download queue and progress. | The files: the app's data dir, `audio/` (Rust) |
 | `useCombatUi` | `src/combat/store.ts` | Combat tab inspector target, cheat sheet open. | localStorage |
 
 Small per-machine UI preferences (panel widths, preview minimized...) use `localStorage` directly
@@ -161,7 +163,7 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 - An editor learns how to resolve links and images and what clicks do through the
   `EditorContext` facet (`src/editor/context.ts`). The implementations are in
   `src/editor/appContext.ts`: `fieldContext` for dungeon fields and `noteContext` for notes.
-  New link-like behavior (e.g. Spotify ▶ chips) is added as a decoration in `livePreview.ts`
+  New link-like behavior (e.g. music links) is added as a decoration in `livePreview.ts`
   plus a callback on the context.
 - Links: `src/lib/wikiLinks.ts` (parse, resolve, rewrite on rename) and `src/notes/links.ts`
   (index, backlinks, completions, moving with link updates). `src/notes/sources.ts` lists every
@@ -198,14 +200,42 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 
 ## Music and sound
 
-- `src/spotify/`: `auth.ts` (PKCE; the redirect goes to a one-shot listener in Rust,
-  `spotify_authorize`, on `127.0.0.1:8888`), `http.ts` (fetch with token refresh, tolerant
-  JSON, `window.__spotifyFetch` override for tests), `api.ts` (typed endpoints), `music.ts`
-  (store and all behavior: playback, fades, resume, polling, pinning, link play/labels),
-  `links.ts` (URL parsing).
-- **`fakeSpotify.ts`** is an in-memory Spotify used by unit tests and the e2e harness. It
-  reproduces the real API's quirks (e.g. 200 responses with a text body). Extend it when you
-  use a new endpoint.
+Everything is in `src/music/`. Pure, unit-tested parts:
+
+- `catalog.ts`: the `Track` / `TrackRef` shape (`id` = `"<source>:<id>"`), converting each
+  source's data (`fromTabletopAudio`, `fromIncompetech`, `fromFreesound`; which Tabletop Audio
+  types count as ambience) and the search ranking (`searchTracks`).
+- `playlists.ts`: `MusicPlaylist` (a name and `TrackRef`s; music and ambiences are told apart
+  by role, `roleOf` with the DM's overrides), list edits, parsing, `nextPlayable` (skips tracks
+  not downloaded yet).
+- `engine.ts`: `AudioEngine` plays everything with `<audio>` elements (no WebAudio, so streams
+  from other sites work): one music voice (crossfades), up to `MAX_AMBIENCES` looping layers
+  (each loop seam overlaps the end with a fresh element starting at 0), and one preview.
+  Volumes and fades are set on the elements every `tick()` (50ms timer). Elements come from a
+  factory, so tests use fakes (`engine.test.ts`, `store.test.ts`).
+
+With app state:
+
+- `sources.ts`: fetching (Tauri HTTP plugin; tests set `window.__musicFetch`). The two
+  catalogs are downloaded whole, kept in localStorage and refreshed daily; Freesound is a live
+  search with the DM's key.
+- `downloads.ts`: `useDownloads` and a two-at-a-time queue over the Rust `audio_*` commands
+  (`audio_download` emits `audio:progress`). Downloaded files play through the asset protocol
+  (`fileUrl`); the audio folder is allowed at startup. Nothing deletes files except
+  `audio_prune` ("Remove unused downloads", keeping `tracksToKeep()`).
+- `library.ts`: playlists (this dungeon's via `useDoc.setMusicPlaylists`, undoable; global
+  ones in prefs), saved ambiences, role overrides. Adding a track queues its download; adding
+  an ambience to a playlist also saves it.
+- `store.ts`: `useMusic` and every action that plays: `playTrack` (streams), `playPlaylist`
+  (downloaded tracks only), `toggleAmbience`, `previewAmbience` / `saveAndAdopt` (the preview
+  becomes a loop once downloaded), the streaming fallback (download, then play) and
+  `startMusic()` (DmApp: catalogs, the engine timer, registering the dungeon's tracks).
+- `links.ts`: links in text: `music:playlist/<id>`, `music:track/<id>`, `ambience:<id>`
+  (`musicLinkInfo` for display, `followMusicLink` on click) and Spotify URLs (names from
+  Spotify's public oEmbed, cached in localStorage; opened with `open_spotify_link`).
+- UI: `MusicView.tsx` (sidebar, open playlist, preview and player bars, settings),
+  `MusicSearch.tsx`, `AmbiencePanel.tsx`, `parts.tsx`, `MiniPlayer.tsx` (toolbar).
+
 - `src/audio/sfx.ts` synthesizes the sound effects with WebAudio (no files).
   `triggers.ts` plays them when store changes happen (room revealed, handout shown).
 
@@ -213,7 +243,7 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 
 `src-tauri/src/lib.rs` is a single file of `#[tauri::command]` functions plus their tests.
 `src/lib/backend.ts` wraps each one with types; call `backend.x(...)`, not `invoke` directly
-(Spotify's two commands are the exception). Path safety: every dungeon-relative path goes through
+Path safety: every dungeon-relative path goes through
 `safe_join`, which rejects `..` and absolute paths. Use it in new file commands.
 `Settings` has a `#[serde(flatten)] extra` map, so the frontend can store new preference keys
 (`usePrefs`) **without Rust changes**.

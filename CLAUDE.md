@@ -39,8 +39,8 @@ Rust is installed in `~/.cargo`; the npm scripts add it to PATH themselves.
 
 ## Rules
 
-- **Secrets:** the Spotify Client ID and tokens live only in the Mac's app settings (typed on
-  the Connect screen). Never put them in code, tests, fixtures, the repo or a dungeon folder.
+- **Secrets:** the Freesound API key lives only in the app settings on this computer (typed in
+  Music → ⚙). Never put it in code, tests, fixtures, the repo or a dungeon folder.
 - **Never `git add -A` / `git add .`.** The user play-tests `examples/sample-dungeon` in the
   app, which leaves uncommitted changes there (and `notes/.trash`, `Stats/`...). Stage explicit
   paths, and don't commit or revert their sample-dungeon edits unless asked.
@@ -62,7 +62,7 @@ Rust is installed in `~/.cargo`; the npm scripts add it to PATH themselves.
 - Writes notes partly in Hebrew: any text field must handle RTL (`dir="auto"`).
 - Suggested and **rejected** (don't propose again): music hotkeys, automatic music triggers
   (e.g. music changing when a room is revealed), lowering music during read-aloud,
-  auto-pinning playlists by name prefix. Local sound files: "later".
+  auto-pinning playlists by name prefix, Spotify playback (replaced by free sources).
 - D&D content: only the free SRD 5.1 (2014) is bundled (CC-BY-4.0, credited in the README);
   everything else comes from stat blocks the user pastes. Don't scrape D&D Beyond or 5etools.
 

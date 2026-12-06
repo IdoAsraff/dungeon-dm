@@ -18,6 +18,14 @@ await run(
     const toolbarText = () => h.dm(`return document.querySelector(".toolbar").textContent`);
     const view = () =>
       h.dm(`return [".dm-main", ".notes-host", ".music-host", ".combat-host"].find((s) => { const el = document.querySelector(s); return el && el.offsetParent !== null; })`);
+    /** Waits (briefly) until that view is the visible one. */
+    const isView = async (sel) => {
+      for (let t = 0; t < 2000; t += 100) {
+        if ((await view()) === sel) return true;
+        await sleep(100);
+      }
+      return false;
+    };
 
     // ---- player controls live in the preview; the toolbar only warns -------------------
     const oneRow = await h.dm(`return document.querySelector(".toolbar").getBoundingClientRect().height`);
@@ -82,19 +90,19 @@ await run(
 
     await h.dm(`document.activeElement?.blur()`);
     await h.key("ArrowLeft", META | ALT);
-    h.check((await view()) === ".combat-host", "⌘⌥← goes back to the Combat tab");
+    h.check(await isView(".combat-host"), "⌘⌥← goes back to the Combat tab");
     h.check(await h.waitFor(`return /Nokk/.test(document.querySelector(".combat-inspector")?.textContent ?? "")`), "…with the combatant still inspected");
     await h.key("ArrowLeft", META | ALT);
-    h.check((await view()) === ".notes-host", "back again: Notes");
+    h.check(await isView(".notes-host"), "back again: Notes");
     h.check(await h.dm(`return /Background/.test(document.querySelector(".note-tab.active")?.textContent ?? "")`), "…on the same note");
     await h.key("ArrowLeft", META | ALT);
-    h.check((await view()) === ".dm-main", "back again: the Dungeon view");
+    h.check(await isView(".dm-main"), "back again: the Dungeon view");
     h.check(await h.waitFor(`return document.querySelector(".room-title-input")?.value === ${JSON.stringify(roomId)}`), `…with room “${roomId}” selected again`);
     await h.click(".toolbar .nav-btn", "→");
-    h.check((await view()) === ".notes-host", "the toolbar's → goes forward to Notes");
+    h.check(await isView(".notes-host"), "the toolbar's → goes forward to Notes");
     await h.key("ArrowRight", META | ALT);
     await h.key("ArrowRight", META | ALT);
-    h.check((await view()) === ".music-host", "forward twice more: Music");
+    h.check(await isView(".music-host"), "forward twice more: Music");
     h.check(await h.dm(`return /Tavern Nights/.test(document.querySelector(".music-host .music-row.selected")?.textContent ?? "")`), "…with the playlist open");
     h.check(await h.dm(`return document.querySelectorAll(".toolbar .nav-btn")[1].disabled`), "→ is disabled at the newest place");
     await h.shot("nav-toolbar", { x: 0, y: 0, width: 1400, height: 60 });
@@ -139,7 +147,7 @@ await run(
   {
     patch: (fx) => {
       const d = JSON.parse(fx.dungeon["dungeon.json"]);
-      d.playlists = [{ id: "tavernnights", name: "Tavern Nights" }];
+      d.musicPlaylists = [{ id: "pl-tavern", name: "Tavern Nights", tracks: [] }];
       fx.dungeon["dungeon.json"] = JSON.stringify(d, null, 2);
     },
   },
