@@ -23,8 +23,15 @@ const AUDIO = "https://e2e.test/audio/";
 const incompetechFile = (url: string) =>
   ({ "The%20Britons.mp3": "music-a.wav", "Crusade.mp3": "music-b.wav", "Dark%20Fog.mp3": "music-c.wav" })[url.split("/").pop()!] ?? "music-a.wav";
 /** Where a source URL's audio really is (the generated tones). */
+const OGA_FILES = "https://opengameart.org/sites/default/files/";
 const audioUrlFor = (url: string) =>
-  url.startsWith(AUDIO) ? `${DIR}/audio/${url.slice(AUDIO.length)}` : url.startsWith("https://incompetech.com/") ? `${DIR}/audio/${incompetechFile(url)}` : url;
+  url.startsWith(AUDIO)
+    ? `${DIR}/audio/${url.slice(AUDIO.length)}`
+    : url.startsWith(OGA_FILES)
+      ? `${DIR}/audio/${url.slice(OGA_FILES.length)}`
+      : url.startsWith("https://incompetech.com/")
+        ? `${DIR}/audio/${incompetechFile(url)}`
+        : url;
 if (label === "dm") {
   const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src")!;
   Object.defineProperty(HTMLMediaElement.prototype, "src", {
@@ -68,7 +75,7 @@ if (label === "dm") {
     ],
   };
   const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
-  (window as any).__musicFetch = async (url: string) => {
+  (window as any).__musicFetch = async (url: string, init?: RequestInit) => {
     top.__musicRequests = [...(top.__musicRequests ?? []), url];
     if (top.__offline) throw new TypeError("offline");
     const base = url.split("?")[0];
@@ -83,6 +90,29 @@ if (label === "dm") {
         { id: 9002, name: "cave drips.wav", username: "spelunker", duration: 20, license: "https://creativecommons.org/licenses/by/4.0/", tags: ["cave", "water"], previews: { "preview-hq-mp3": AUDIO + "amb-loop.wav" } },
       ].filter((r) => (q.get("query") ?? "").split(/\s+/).some((w) => r.tags.includes(w) || r.name.includes(w)));
       return json({ count: results.length, results });
+    }
+    if (base === "https://sound-effects-api.bbcrewind.co.uk/api/sfx/search") {
+      const q = String(JSON.parse(String(init?.body ?? "{}"))?.criteria?.query ?? "");
+      const all = [
+        { id: "07005210", description: "Heavy rain, on turf and trees.", duration: 6000, tags: ["rain", "heavy"], additionalMetadata: {} },
+        { id: "NHU0501", description: "Busy country pub. Chatter and glasses.", duration: 3000, tags: ["pub", "chatter"], additionalMetadata: { recordist: "A Recordist" } },
+      ];
+      const hits = all.filter((r) => !q || q.split(/\s+/).some((w) => r.tags.includes(w)));
+      return json({ total: hits.length, results: hits });
+    }
+    if (base === "https://opengameart.org/art-search-advanced") {
+      const q = new URL(url).searchParams.get("keys") ?? "";
+      const row = (slug: string, title: string, file: string) =>
+        `<div class="views-row"><span class="art-preview-title"><a href="/content/${slug}">${title}</a></span><div class='play-button' data-mp3-url='${OGA_FILES}${file}'></div></div>`;
+      const rows = [row("the-rowdy-tavern", "The Rowdy Tavern", "music-b.wav"), row("battle-theme-a", "Battle Theme A", "music-c.wav")].filter((r) => !q || r.toLowerCase().includes(q.toLowerCase()));
+      return new Response(`<html><div class="view-content">${rows.join("")}</div></html>`, { status: 200, headers: { "Content-Type": "text/html" } });
+    }
+    if (base === "https://api.jamendo.com/v3.0/tracks/") {
+      const p = new URL(url).searchParams;
+      if (p.get("client_id") !== "good-jamendo") return json({ headers: { status: "failed", code: 5, error_message: "Your credential is not authorized." }, results: [] });
+      const q = (p.get("search") ?? "").toLowerCase();
+      const all = [{ id: "168", name: "Knightly Feast", duration: 8, artist_name: "Bard Collective", audio: AUDIO + "music-a.wav", shareurl: "https://jamendo.com/track/168", license_ccurl: "http://creativecommons.org/licenses/by/3.0/", musicinfo: { tags: { genres: ["medieval"], vartags: ["feast", "tavern"] } } }];
+      return json({ headers: { status: "success" }, results: all.filter((t) => !q || t.musicinfo.tags.vartags.some((v) => q.includes(v)) || t.name.toLowerCase().includes(q)) });
     }
     if (base === "https://open.spotify.com/oembed") return json({ title: "Fake Spotify Mix", type: "rich" });
     return new Response("not found", { status: 404 });

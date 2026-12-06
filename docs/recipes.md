@@ -130,9 +130,10 @@ put the content in an inner scrolling div so the handle doesn't scroll away (see
 1. `src/music/catalog.ts`: a `SourceId`, an entry in `SOURCES` (name, site, credit) and a
    `fromX(data)` converter to `Track` (stable ids `"x:<id>"`, an https audio URL, a default
    role). Unit-test it in `catalog.test.ts` with an excerpt of the real data.
-2. `src/music/sources.ts`: fetch it (a whole catalog like `CATALOGS`, or a live search like
-   `searchFreesound`), and add its URL to the HTTP allow list in
+2. `src/music/sources.ts`: fetch it (a whole catalog like `CATALOGS`, or a live search added
+   to `LIVE_SOURCES` with its role and, if it needs one, a key pref), and add its URL to the HTTP allow list in
    `src-tauri/capabilities/default.json`. Audio files themselves need no permission.
-3. `src/music/store.ts`: include it in `runSearch` / `catalogTracks`.
+3. A catalog: include it in `catalogTracks` (`src/music/store.ts`). A live source is picked up
+   by `runSearch` and the results view automatically; a key goes in `Prefs` and a `KeyField`.
 4. Fake it in `tools/e2e/frame.ts` (`__musicFetch`) with audio from `fx/audio/`.
 5. README (*Music* and *Credits*): what it offers and its license.

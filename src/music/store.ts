@@ -8,12 +8,12 @@ import { usePrefs } from "../lib/prefs";
 import { useUi } from "../store/ui";
 import { useDoc } from "../store/doc";
 import { fileUrl } from "../lib/backend";
-import { searchTracks, type Track, type TrackRef } from "./catalog";
+import { searchTracks, type SourceId, type Track, type TrackRef } from "./catalog";
 import { AudioEngine, MAX_AMBIENCES, type AudioLike, type Level } from "./engine";
 import { download, isCached, isPending, localSrc, startDownloadProgress, whenDownloaded } from "./downloads";
 import { getPlaylist, downloadPlaylist, registerDungeonTracks, saveAmbience, setRole, trackRole, roleOverrides, knownRef } from "./library";
 import { musicOf, nextPlayable, shuffled, type PlaylistKey, type Repeat } from "./playlists";
-import { FreesoundError, loadCatalog, searchFreesound, type CatalogId } from "./sources";
+import { LIVE_IDS, LIVE_SOURCES, SourceError, loadCatalog, type CatalogId, type LiveId } from "./sources";
 
 export type Filter = "music" | "ambience" | null;
 
@@ -40,16 +40,26 @@ export interface Preview {
   streaming: boolean;
 }
 
-export type FreesoundStatus = "idle" | "loading" | "ok" | "error" | "nokey";
+export type LiveStatus = "idle" | "loading" | "ok" | "error" | "nokey";
+export interface LiveResults {
+  status: LiveStatus;
+  tracks: Track[];
+  message: string | null;
+}
+const IDLE: LiveResults = { status: "idle", tracks: [], message: null };
+const allIdle = (): Record<LiveId, LiveResults> => ({ bbc: IDLE, oga: IDLE, freesound: IDLE, jamendo: IDLE });
 
 interface MusicState {
   query: string;
   filter: Filter;
+  /** Only this source's results (null: all). */
+  source: SourceId | null;
   /** What the middle of the Music view shows. */
   center: "open" | "search";
   /** Catalog matches for the query, best first (both roles; the view splits them). */
   results: Track[];
-  freesound: { status: FreesoundStatus; tracks: Track[]; message: string | null };
+  /** Each live source's results for the query. */
+  live: Record<LiveId, LiveResults>;
   catalogs: Record<CatalogId, "loading" | "ok" | "error">;
   /** The playlist shown in the middle (and whose ambiences are highlighted). */
   open: PlaylistKey | null;
@@ -68,9 +78,10 @@ interface MusicState {
 export const useMusic = create<MusicState>()((set) => ({
   query: "",
   filter: null,
+  source: null,
   center: "open",
   results: [],
-  freesound: { status: "idle", tracks: [], message: null },
+  live: allIdle(),
   catalogs: { tta: "loading", incompetech: "loading" },
   open: null,
   now: null,
@@ -485,23 +496,50 @@ export function trackById(id: string): TrackRef | null {
 
 let searchSeq = 0;
 
-/** Runs the search for the current query and filter. */
-export async function runSearch(query = get().query, filter = get().filter) {
+/** Runs the search for the current query and filters. */
+export async function runSearch(query = get().query, filter = get().filter, source = get().source) {
   const q = query.trim();
-  const active = !!q || filter !== null;
-  patch({ query, filter, center: active ? "search" : get().center === "search" ? "open" : get().center, results: active ? searchTracks(catalogTracks(), q) : [] });
+  const active = !!q || filter !== null || source !== null;
+  const local = active ? searchTracks(catalogTracks(), q) : [];
+  patch({
+    query,
+    filter,
+    source,
+    center: active ? "search" : get().center === "search" ? "open" : get().center,
+    results: source ? local.filter((t) => t.source === source) : local,
+  });
   const seq = ++searchSeq;
-  if (!q || filter === "music") return patch({ freesound: { status: "idle", tracks: [], message: null } });
-  const key = usePrefs.getState().freesoundKey.trim();
-  if (!key) return patch({ freesound: { status: "nokey", tracks: [], message: null } });
-  patch({ freesound: { status: "loading", tracks: get().freesound.tracks, message: null } });
-  try {
-    const tracks = await searchFreesound(q, key);
-    for (const t of tracks) seen.set(t.id, t);
-    if (seq === searchSeq) patch({ freesound: { status: "ok", tracks, message: null } });
-  } catch (e) {
-    if (seq === searchSeq) patch({ freesound: { status: "error", tracks: [], message: e instanceof FreesoundError ? e.message : String(e) } });
+  const prefs = usePrefs.getState();
+  // Live sources: searched when there is a query (or browsed when picked as the source),
+  // skipped when the role filter excludes what they offer.
+  const wanted = LIVE_IDS.filter((id) => (source ? source === id : !!q) && (!filter || filter === LIVE_SOURCES[id].role));
+  const next = allIdle();
+  for (const id of wanted) {
+    const key = LIVE_SOURCES[id].key;
+    next[id] = key && !prefs[key].trim() ? { status: "nokey", tracks: [], message: null } : { status: "loading", tracks: get().live[id].tracks, message: null };
   }
+  patch({ live: next });
+  await Promise.all(
+    wanted
+      .filter((id) => next[id].status === "loading")
+      .map(async (id) => {
+        const key = LIVE_SOURCES[id].key;
+        let r: LiveResults;
+        try {
+          const tracks = await LIVE_SOURCES[id].search(q, key ? prefs[key].trim() : "");
+          for (const t of tracks) seen.set(t.id, t);
+          r = { status: "ok", tracks, message: null };
+        } catch (e) {
+          r = { status: "error", tracks: [], message: e instanceof SourceError ? e.message : String(e) };
+        }
+        if (seq === searchSeq) patch({ live: { ...get().live, [id]: r } });
+      }),
+  );
+}
+
+/** Picking a source in the menu (null: every source). */
+export function setSourceFilter(source: SourceId | null) {
+  void runSearch(get().query, get().filter, source);
 }
 
 /** Clicking Music/Ambience: filters by it; clicking the active one turns the filter off. */
@@ -511,7 +549,7 @@ export function toggleFilter(f: "music" | "ambience") {
 
 export function clearSearch() {
   searchSeq++;
-  patch({ query: "", filter: null, results: [], center: "open", freesound: { status: "idle", tracks: [], message: null } });
+  patch({ query: "", filter: null, source: null, results: [], center: "open", live: allIdle() });
 }
 
 export function openPlaylist(key: PlaylistKey | null) {

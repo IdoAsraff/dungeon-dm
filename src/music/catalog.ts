@@ -1,9 +1,10 @@
 /**
- * Tracks from the online sources (Tabletop Audio, Incompetech, Freesound): their common
+ * Tracks from the online sources (Tabletop Audio, Incompetech, BBC Sound Effects,
+ * OpenGameArt, Freesound, Jamendo): their common
  * shape, converting each source's data to it, and searching them. Pure functions.
  */
 
-export type SourceId = "tta" | "incompetech" | "freesound";
+export type SourceId = "tta" | "incompetech" | "bbc" | "oga" | "freesound" | "jamendo";
 export type Role = "music" | "ambience";
 
 /** A track as saved in playlists and the saved-ambience list. */
@@ -41,10 +42,25 @@ export const SOURCES: Record<SourceId, { name: string; site: string; credit: str
     site: "https://incompetech.com",
     credit: "Music by Kevin MacLeod (incompetech.com), CC BY 4.0.",
   },
+  bbc: {
+    name: "BBC Sound Effects",
+    site: "https://sound-effects.bbcrewind.co.uk",
+    credit: "Sound effects © BBC (sound-effects.bbcrewind.co.uk), RemArc licence: personal, educational and research use only.",
+  },
+  oga: {
+    name: "OpenGameArt",
+    site: "https://opengameart.org",
+    credit: "Music from OpenGameArt (opengameart.org) by its authors, each under the license on its page.",
+  },
   freesound: {
     name: "Freesound",
     site: "https://freesound.org",
     credit: "Sounds from Freesound (freesound.org) by their authors, each under its own Creative Commons license.",
+  },
+  jamendo: {
+    name: "Jamendo",
+    site: "https://www.jamendo.com",
+    credit: "Music from Jamendo (jamendo.com) by its artists, each under its own Creative Commons license.",
   },
 };
 
@@ -152,6 +168,106 @@ export function fromFreesound(data: unknown): Track[] {
       description: str(r.description).slice(0, 300),
       page: str(r.url) || null,
       license: /publicdomain|zero/i.test(license) ? "CC0" : /by-nc/i.test(license) ? "CC BY-NC" : /by/i.test(license) ? "CC BY" : license,
+    });
+  }
+  return out;
+}
+
+const BBC_MP3 = "https://sound-effects-media.bbcrewind.co.uk/mp3/";
+
+/** A short title from a BBC description ("Heavy rain, on turf and trees." -> "Heavy rain, on turf and trees"). */
+function bbcTitle(desc: string): string {
+  const first = desc.split(/(?<=[.!?])\s/)[0].replace(/[.\s]+$/, "").trim();
+  return first.length > 70 ? `${first.slice(0, 67).trimEnd()}…` : first;
+}
+
+/** BBC Sound Effects search results -> tracks (ambience by default). */
+export function fromBbc(data: unknown): Track[] {
+  const results = (data as { results?: unknown })?.results;
+  if (!Array.isArray(results)) return [];
+  const out: Track[] = [];
+  for (const r of results) {
+    const id = str(r?.id);
+    const desc = str(r?.description).trim();
+    if (!/^[A-Za-z0-9_-]+$/.test(id) || !desc) continue;
+    const meta = r.additionalMetadata ?? {};
+    out.push({
+      id: `bbc:${id}`,
+      source: "bbc",
+      title: bbcTitle(desc),
+      artist: str(meta.recordist),
+      url: `${BBC_MP3}${id}.mp3`,
+      durationMs: typeof r.duration === "number" && r.duration > 0 ? Math.round(r.duration) : null,
+      image: null,
+      role: "ambience",
+      tags: [...strList(r.tags), ...(Array.isArray(r.categories) ? r.categories.map((c: { className?: unknown }) => str(c?.className)) : [])].filter(Boolean),
+      description: desc,
+      page: `https://sound-effects.bbcrewind.co.uk/search?q=${encodeURIComponent(id)}`,
+      license: "BBC RemArc (personal use)",
+    });
+  }
+  return out;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#039": "'", apos: "'", nbsp: " " };
+const decodeHtml = (s: string) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) =>
+    ENTITIES[e.toLowerCase()] ?? (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : m),
+  );
+
+/**
+ * OpenGameArt's music search page (HTML; there is no API) -> tracks. Each result row has
+ * the title link and a play button with the MP3's URL.
+ */
+export function fromOpenGameArt(html: string): Track[] {
+  const out: Track[] = [];
+  const seen = new Set<string>();
+  for (const row of html.split(/<div class="views-row\b/).slice(1)) {
+    const title = /art-preview-title"><a href="\/content\/([^"]+)">([^<]+)<\/a>/.exec(row);
+    const mp3 = /data-mp3-url='(https:\/\/opengameart\.org\/[^']+)'/.exec(row);
+    if (!title || !mp3 || seen.has(title[1])) continue;
+    seen.add(title[1]);
+    out.push({
+      id: `oga:${title[1]}`,
+      source: "oga",
+      title: decodeHtml(title[2]).replace(/\s+/g, " ").trim(),
+      artist: "",
+      url: decodeHtml(mp3[1]),
+      durationMs: null,
+      image: null,
+      role: "music",
+      tags: [],
+      description: "",
+      page: `https://opengameart.org/content/${title[1]}`,
+      license: "see its page",
+    });
+  }
+  return out;
+}
+
+/** Jamendo's track search -> tracks (music by default). */
+export function fromJamendo(data: unknown): Track[] {
+  const results = (data as { results?: unknown })?.results;
+  if (!Array.isArray(results)) return [];
+  const out: Track[] = [];
+  for (const r of results) {
+    const url = str(r?.audio);
+    if (!url.startsWith("https://") || r?.id === undefined) continue;
+    const tags = r.musicinfo?.tags ?? {};
+    const lic = str(r.license_ccurl);
+    out.push({
+      id: `jamendo:${r.id}`,
+      source: "jamendo",
+      title: str(r.name).trim() || `Track ${r.id}`,
+      artist: str(r.artist_name),
+      url,
+      durationMs: typeof r.duration === "number" && r.duration > 0 ? r.duration * 1000 : null,
+      image: str(r.image) || str(r.album_image) || null,
+      role: "music",
+      tags: [...strList(tags.genres), ...strList(tags.vartags), ...strList(tags.instruments)],
+      description: str(r.album_name),
+      page: str(r.shareurl) || null,
+      license: /by-nc/i.test(lic) ? "CC BY-NC" : /by-sa/i.test(lic) ? "CC BY-SA" : /by/i.test(lic) ? "CC BY" : lic || "CC",
     });
   }
   return out;

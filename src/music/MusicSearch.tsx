@@ -6,10 +6,39 @@ import { useEffect, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePrefs } from "../lib/prefs";
 import { roleOf } from "./playlists";
-import type { Track } from "./catalog";
+import { SOURCES, type Role, type SourceId, type Track } from "./catalog";
+import { LIVE_IDS, LIVE_SOURCES, type LiveId } from "./sources";
 import { unsaveAmbience } from "./library";
 import { AddToPlaylist, Bars, Cover, DownloadBadge, RoleChip, fmtTime, sourceName, useRole } from "./parts";
-import { clearSearch, playTrack, previewAmbience, runSearch, saveAndAdopt, toggleFilter, togglePlay, useMusic } from "./store";
+import { clearSearch, playTrack, previewAmbience, runSearch, saveAndAdopt, setSourceFilter, toggleFilter, togglePlay, useMusic } from "./store";
+
+/** "All sources" or one source (a source that needs a key says so). */
+function SourcePicker() {
+  const source = useMusic((s) => s.source);
+  const freesoundKey = usePrefs((s) => s.freesoundKey);
+  const jamendoKey = usePrefs((s) => s.jamendoKey);
+  const keys = { freesoundKey, jamendoKey };
+  const ids = Object.keys(SOURCES) as SourceId[];
+  return (
+    <select
+      className={`source-filter ${source ? "on" : ""}`}
+      value={source ?? ""}
+      title="Search one source only"
+      onChange={(e) => setSourceFilter((e.target.value || null) as SourceId | null)}
+    >
+      <option value="">All sources</option>
+      {ids.map((id) => {
+        const key = (LIVE_SOURCES as Partial<Record<SourceId, { key?: "freesoundKey" | "jamendoKey" }>>)[id]?.key;
+        return (
+          <option key={id} value={id}>
+            {SOURCES[id].name}
+            {key && !keys[key].trim() ? " (needs a key)" : ""}
+          </option>
+        );
+      })}
+    </select>
+  );
+}
 
 export function SearchBar({ onSettings }: { onSettings: () => void }) {
   const query = useMusic((s) => s.query);
@@ -58,6 +87,7 @@ export function SearchBar({ onSettings }: { onSettings: () => void }) {
           🌧 Ambience
         </button>
       </div>
+      <SourcePicker />
       {(loading || failed.length > 0) && (
         <span className="muted small catalog-status" title={failed.length ? "Check the internet connection. ⚙ can try again." : undefined}>
           {loading ? "Loading…" : `⚠ ${failed.map((f) => (f === "tta" ? "Tabletop Audio" : "Incompetech")).join(" and ")} offline`}
@@ -131,7 +161,7 @@ function ResultRow({ t }: { t: Track }) {
 
 const PAGE = 40;
 
-function ResultSection({ title, tracks, children, empty }: { title: string; tracks: Track[]; children?: ReactNode; empty: string }) {
+function ResultSection({ title, tracks, children, empty }: { title: string; tracks: Track[]; children?: ReactNode; empty: string | null }) {
   const [shown, setShown] = useState(PAGE);
   const query = useMusic((s) => s.query);
   useEffect(() => setShown(PAGE), [query]);
@@ -148,41 +178,66 @@ function ResultSection({ title, tracks, children, empty }: { title: string; trac
           More ({tracks.length - shown})
         </button>
       )}
-      {!tracks.length && <p className="hint">{empty}</p>}
+      {!tracks.length && empty && <p className="hint">{empty}</p>}
       {children}
     </section>
   );
 }
 
-function FreesoundResults() {
-  const fs = useMusic((s) => s.freesound);
+const KEY_HINT: Partial<Record<LiveId, string>> = {
+  freesound: "⚙ Add a free Freesound key for many more ambiences.",
+  jamendo: "⚙ Add a free Jamendo key for a large music library.",
+};
+
+/** Each live source's results of one role (status lines only in the source's own section). */
+function LiveResultsFor({ role }: { role: Role }) {
+  const live = useMusic((s) => s.live);
   const overrides = usePrefs((s) => s.roleOverrides);
-  const tracks = fs.tracks.filter((t) => roleOf(t, overrides) === "ambience");
-  if (fs.status === "idle") return null;
   return (
-    <div className="freesound-results">
-      <h4>
-        Freesound {fs.status === "loading" && <span className="muted">searching…</span>}
-        {fs.status === "ok" && <span className="muted">{tracks.length || "no matches"}</span>}
-      </h4>
-      {fs.status === "nokey" && <p className="hint">⚙ Add a free Freesound key for many more ambiences.</p>}
-      {fs.status === "error" && <p className="error small">{fs.message}</p>}
-      {tracks.map((t) => (
-        <ResultRow key={t.id} t={t} />
-      ))}
-    </div>
+    <>
+      {LIVE_IDS.map((id) => {
+        const r = live[id];
+        if (r.status === "idle") return null;
+        const own = LIVE_SOURCES[id].role === role;
+        const tracks = r.tracks.filter((t) => roleOf(t, overrides) === role);
+        if (!own && !tracks.length) return null;
+        return (
+          <div key={id} className="live-results">
+            <h4>
+              {SOURCES[id].name} {own && r.status === "loading" && <span className="muted">…</span>}
+              {own && r.status === "ok" && <span className="muted">{tracks.length || "—"}</span>}
+            </h4>
+            {own && r.status === "nokey" && <p className="hint">{KEY_HINT[id]}</p>}
+            {own && r.status === "error" && <p className="error small">{r.message}</p>}
+            {tracks.map((t) => (
+              <ResultRow key={t.id} t={t} />
+            ))}
+          </div>
+        );
+      })}
+    </>
   );
 }
 
 export function SearchResults() {
   const results = useMusic((s) => s.results);
   const filter = useMusic((s) => s.filter);
+  const source = useMusic((s) => s.source);
   const query = useMusic((s) => s.query);
   const open = useMusic((s) => s.open);
+  const live = useMusic((s) => s.live);
   const overrides = usePrefs((s) => s.roleOverrides);
   const music = results.filter((t) => roleOf(t, overrides) === "music");
   const ambience = results.filter((t) => roleOf(t, overrides) === "ambience");
   const what = query.trim() ? `for “${query.trim()}”` : "";
+  // "No music…" only when nothing at all came back for that role.
+  const liveHas = (role: Role) => LIVE_IDS.some((id) => live[id].status === "loading" || live[id].tracks.some((t) => roleOf(t, overrides) === role));
+  const catalogSource = !source || source === "tta" || source === "incompetech";
+  // A section with nothing to show at all (e.g. ♪ Music when only BBC is picked) is left out.
+  const liveShows = (role: Role) =>
+    LIVE_IDS.some((id) => live[id].status !== "idle" && (LIVE_SOURCES[id].role === role || live[id].tracks.some((t) => roleOf(t, overrides) === role)));
+  const showMusic = filter !== "ambience" && (music.length > 0 || catalogSource || liveShows("music"));
+  const showAmbience = filter !== "music" && (ambience.length > 0 || catalogSource || liveShows("ambience"));
   return (
     <div className="music-results">
       {open && (
@@ -190,10 +245,14 @@ export function SearchResults() {
           ← Back
         </button>
       )}
-      {filter !== "ambience" && <ResultSection title="♪ Music" tracks={music} empty={`No music ${what}.`} />}
-      {filter !== "music" && (
-        <ResultSection title="🌧 Ambience" tracks={ambience} empty={`No ambiences ${what}.`}>
-          <FreesoundResults />
+      {showMusic && (
+        <ResultSection title="♪ Music" tracks={music} empty={catalogSource && !liveHas("music") ? `No music ${what}.` : null}>
+          <LiveResultsFor role="music" />
+        </ResultSection>
+      )}
+      {showAmbience && (
+        <ResultSection title="🌧 Ambience" tracks={ambience} empty={catalogSource && !liveHas("ambience") ? `No ambiences ${what}.` : null}>
+          <LiveResultsFor role="ambience" />
         </ResultSection>
       )}
     </div>

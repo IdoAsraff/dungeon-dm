@@ -23,7 +23,8 @@ user's side; its *Code layout* table lists what lives in each folder.
 - The **DM window owns all state**. The player window only receives a `PlayerData` snapshot
   and sends back its viewport. It never reads the dungeon folder itself.
 - There is no server. Network traffic is the music sources: the Tabletop Audio and
-  Incompetech catalogs, Freesound search and Spotify's public link-name lookup (through
+  Incompetech catalogs, the BBC Sound Effects / OpenGameArt / Freesound / Jamendo searches
+  and Spotify's public link-name lookup (through
   `@tauri-apps/plugin-http`, limited to those URLs in `src-tauri/capabilities/default.json`),
   audio files streamed by `<audio>` elements, and downloads done in Rust (`audio_download`).
 
@@ -203,7 +204,8 @@ Shared UI pieces are in `src/components/`: `Modal`, `Dropdown`, `confirmAsync` +
 Everything is in `src/music/`. Pure, unit-tested parts:
 
 - `catalog.ts`: the `Track` / `TrackRef` shape (`id` = `"<source>:<id>"`), converting each
-  source's data (`fromTabletopAudio`, `fromIncompetech`, `fromFreesound`; which Tabletop Audio
+  source's data (`fromTabletopAudio`, `fromIncompetech`, `fromBbc`, `fromOpenGameArt` (its
+  search page's HTML: there is no API), `fromFreesound`, `fromJamendo`; which Tabletop Audio
   types count as ambience) and the search ranking (`searchTracks`).
 - `playlists.ts`: `MusicPlaylist` (a name and `TrackRef`s; music and ambiences are told apart
   by role, `roleOf` with the DM's overrides), list edits, parsing, `nextPlayable` (skips tracks
@@ -217,8 +219,10 @@ Everything is in `src/music/`. Pure, unit-tested parts:
 With app state:
 
 - `sources.ts`: fetching (Tauri HTTP plugin; tests set `window.__musicFetch`). The two
-  catalogs are downloaded whole, kept in localStorage and refreshed daily; Freesound is a live
-  search with the DM's key.
+  catalogs are downloaded whole, kept in localStorage and refreshed daily. `LIVE_SOURCES` are
+  searched online per query (BBC, OpenGameArt, and with the DM's keys Freesound and Jamendo),
+  each with its default role; `runSearch` in the store runs them in parallel into
+  `useMusic.live[id]` and filters by role and source.
 - `downloads.ts`: `useDownloads` and a two-at-a-time queue over the Rust `audio_*` commands
   (`audio_download` emits `audio:progress`). Downloaded files play through the asset protocol
   (`fileUrl`); the audio folder is allowed at startup. Nothing deletes files except

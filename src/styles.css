@@ -2507,18 +2507,28 @@ input.combat-hp.invalid {
   margin-bottom: 18px;
 }
 .result-section h3,
-.freesound-results h4 {
+.live-results h4 {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
   margin: 4px 0 6px;
 }
-.freesound-results {
+.live-results {
   margin-top: 10px;
 }
-.freesound-results h4 {
+.live-results h4 {
   font-size: 11px;
+}
+.source-filter {
+  border-radius: 16px;
+  padding: 4px 10px;
+  color: var(--muted);
+  max-width: 170px;
+}
+.source-filter.on {
+  color: var(--accent-2);
+  border-color: rgba(217, 168, 74, 0.6);
 }
 .result-row {
   display: grid;

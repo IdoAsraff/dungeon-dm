@@ -188,11 +188,27 @@ describe("music store", () => {
     expect(downloads).toContain("drip");
   });
 
-  it("asks for a Freesound key only when searching ambiences", async () => {
-    await runSearch("rain", "music");
-    expect(useMusic.getState().freesound.status).toBe("idle");
-    await runSearch("rain", null);
-    expect(useMusic.getState().freesound.status).toBe("nokey");
+  it("asks for a key only for sources that need one, and only when their kind is wanted", async () => {
+    usePrefs.setState({ jamendoKey: "" });
+    (globalThis as { __musicFetch?: unknown }).__musicFetch = async () => new Response(JSON.stringify({ results: [] }));
+    await runSearch("rain", "music", null);
+    expect(useMusic.getState().live.freesound.status).toBe("idle");
+    expect(useMusic.getState().live.jamendo.status).toBe("nokey");
+    expect(useMusic.getState().live.oga.status).toBe("ok");
+    expect(useMusic.getState().live.bbc.status).toBe("idle");
+    await runSearch("rain", null, null);
+    expect(useMusic.getState().live.freesound.status).toBe("nokey");
+    expect(useMusic.getState().live.bbc.status).toBe("ok");
     expect(useMusic.getState().center).toBe("search");
+  });
+
+  it("filters by source; picking a live source browses it even without a query", async () => {
+    const calls: string[] = [];
+    (globalThis as { __musicFetch?: unknown }).__musicFetch = async (url: string) => (calls.push(url), new Response("<html></html>"));
+    await runSearch("", null, "oga");
+    expect(useMusic.getState().center).toBe("search");
+    expect(calls.some((u) => u.startsWith("https://opengameart.org/art-search-advanced?keys=&"))).toBe(true);
+    expect(useMusic.getState().live.bbc.status).toBe("idle");
+    expect(useMusic.getState().results).toEqual([]);
   });
 });

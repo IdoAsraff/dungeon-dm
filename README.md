@@ -266,13 +266,21 @@ open playlist in the middle, and **🌧 Ambiences** on the right.
   turn it off. Every track has a **♪** / **🌧** label from its source; clicking it
   switches the track between music and ambience (hover shows ⇄; a dashed outline shows you
   changed it).
-- **Search** (the box at the top) covers [Tabletop Audio](https://tabletopaudio.com)
-  (500+ ten-minute ambiences and mood tracks) and [Incompetech](https://incompetech.com)
-  (Kevin MacLeod, 1,400+ tracks) by title, tags, mood, instruments and description;
-  with your free **Freesound** key (see below) it also covers thousands of ambient sounds
-  on [Freesound](https://freesound.org). **♪ Music** / **🌧 Ambience** next to the box
-  filter the results; clicking the active one again shows both. A filter with an empty
-  box lists everything of that kind. The catalogs are downloaded once a day.
+- **Search** (the box at the top) covers, by title, tags, mood, instruments and description:
+  - [Tabletop Audio](https://tabletopaudio.com): 500+ ten-minute ambiences and mood tracks;
+  - [Incompetech](https://incompetech.com): Kevin MacLeod, 1,400+ tracks;
+  - [BBC Sound Effects](https://sound-effects.bbcrewind.co.uk): 33,000 recordings, the best
+    ambiences (pubs, crowds, rain, fire, caves, forests). Its descriptions are British and
+    literal, so "tavern" also tries "pub";
+  - [OpenGameArt](https://opengameart.org): music made for games (taverns, dungeons, battles);
+  - with your free keys (see ⚙ below): [Freesound](https://freesound.org) (ambient sounds)
+    and [Jamendo](https://www.jamendo.com) (a large free music library).
+
+  **♪ Music** / **🌧 Ambience** next to the box filter the results (clicking the active one
+  again shows both), and the **source menu** (*All sources*) limits them to one source.
+  A filter or source with an empty box lists everything of it. Results are grouped by
+  source. Tabletop Audio and Incompetech are downloaded once a day and searched on this
+  computer; the others are searched online.
 - **Playing from search.** ▶ on music plays it straight from the internet. ▶ on an
   ambience **previews** it: a 🌧 Preview bar appears above the player bar (with a
   scrubber), the music keeps playing, it plays once, and only one preview plays at a
@@ -301,8 +309,9 @@ open playlist in the middle, and **🌧 Ambiences** on the right.
   🌧*N* while ambiences are on, on every view.
 - **⚙ Music settings** (next to the search box): your **Freesound key** (log in at
   freesound.org, open [freesound.org/apiv2/apply](https://freesound.org/apiv2/apply/),
-  create credentials and paste the *Client secret/Api key*; it stays in this computer's
-  settings), how much space downloads take with **Remove unused** (keeps
+  create credentials and paste the *Client secret/Api key*) and **Jamendo key** (at
+  [devportal.jamendo.com](https://devportal.jamendo.com) create an app and paste its
+  *Client ID*); both stay in this computer's settings, how much space downloads take with **Remove unused** (keeps
   everything a playlist or saved ambience uses, including other dungeons opened on this
   computer), refreshing the catalogs, and credits.
 - **Links in text.** In notes, room and level texts, `[[` also suggests your playlists
@@ -392,5 +401,8 @@ Developer documentation (architecture, recipes for common changes, testing) is i
 - Icons: [game-icons.net](https://game-icons.net) (CC BY 3.0).
 - Music and ambiences are not bundled; they are played from their sources:
   [Tabletop Audio](https://tabletopaudio.com) (CC BY-NC-ND 4.0),
-  [Kevin MacLeod / incompetech.com](https://incompetech.com) (CC BY 4.0) and
-  [Freesound](https://freesound.org) (each sound under its author's Creative Commons license).
+  [Kevin MacLeod / incompetech.com](https://incompetech.com) (CC BY 4.0),
+  [BBC Sound Effects](https://sound-effects.bbcrewind.co.uk) (© BBC, RemArc licence: personal,
+  educational and research use only), and [OpenGameArt](https://opengameart.org),
+  [Freesound](https://freesound.org) and [Jamendo](https://www.jamendo.com) (each track
+  under its author's license).

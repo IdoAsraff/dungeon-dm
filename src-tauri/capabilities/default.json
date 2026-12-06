@@ -24,6 +24,15 @@
           "url": "https://freesound.org/apiv2/*"
         },
         {
+          "url": "https://sound-effects-api.bbcrewind.co.uk/api/sfx/search"
+        },
+        {
+          "url": "https://opengameart.org/art-search-advanced*"
+        },
+        {
+          "url": "https://api.jamendo.com/v3.0/*"
+        },
+        {
           "url": "https://open.spotify.com/oembed*"
         }
       ]

@@ -195,7 +195,42 @@ await run(async (h) => {
   await h.shot("music-settings", DM_CLIP);
   await h.key("Escape");
   await search("rain ");
-  h.check(await h.waitFor(`return [...document.querySelectorAll(".freesound-results .result-title")].some((t) => t.textContent.includes("heavy rain on tent"))`), "with a key, Freesound results appear under Ambience");
+  h.check(await h.waitFor(`return [...document.querySelectorAll(".live-results .result-title")].some((t) => t.textContent.includes("heavy rain on tent"))`), "with a key, Freesound results appear under Ambience");
+
+  // ---- BBC, OpenGameArt, Jamendo ---------------------------------------------------------------------------
+  const liveTitles = (src) => h.dm(`return [...document.querySelectorAll(".live-results")].filter((l) => l.querySelector("h4").textContent.startsWith(${JSON.stringify(src)})).flatMap((l) => [...l.querySelectorAll(".result-title")].map((t) => t.textContent))`);
+  await search("tavern");
+  h.check(await h.waitFor(`return [...document.querySelectorAll(".result-section")][0].textContent.includes("The Rowdy Tavern")`), "OpenGameArt music shows under ♪ Music");
+  h.check((await liveTitles("BBC")).some((t) => t.includes("Busy country pub")), "BBC finds a pub for “tavern” (its own wording)");
+  h.check(await h.dm(`return /Jamendo key/.test(document.querySelector(".music-results").textContent)`), "Jamendo asks for its key");
+  await h.click(".music-search .icon-btn[title*='Freesound']");
+  await h.dm(`return 1`);
+  const jam = await h.dm(`const i = document.querySelectorAll(".music-settings input[type=password]")[1]; i.scrollIntoView(); const b = i.getBoundingClientRect(); return { x: b.left + 20, y: b.top + b.height / 2 }`);
+  await h.clickAt(jam.x, jam.y);
+  await h.type("good-jamendo");
+  await h.key("Enter");
+  await h.key("Escape");
+  await search("feast");
+  h.check(await h.waitFor(`return [...document.querySelectorAll(".live-results .result-title")].some((t) => t.textContent.includes("Knightly Feast"))`), "with a key, Jamendo results appear under Music");
+  await search("rain");
+  await h.dm(`const s = document.querySelector(".source-filter"); s.value = "bbc"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
+  await h.waitFor(`return (${JSON.stringify("")} , [...document.querySelectorAll(".live-results h4")].some((h) => h.textContent.startsWith("BBC")))`);
+  await sleep(300);
+  const shown = await h.dm(`return [...document.querySelectorAll(".result-row .result-text .muted")].map((m) => m.textContent)`);
+  h.check(shown.length > 0 && shown.every((t) => /BBC|A Recordist/.test(t)), `the source menu shows only that source (${shown.length} BBC results)`);
+  await h.shot("music-sources", DM_CLIP);
+  await clickRow("Heavy rain", ".result-play");
+  h.check(await h.waitFor(`${M} return m.useMusic.getState().preview?.ref.source === "bbc" && m.useMusic.getState().preview.playing`), "a BBC sound previews like any ambience");
+  await h.click(".preview-bar .icon-btn[title='Stop the preview']");
+  await h.dm(`const s = document.querySelector(".source-filter"); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
+  // Browsing a live source without a query.
+  await h.click(".music-search input");
+  await h.dm(`document.querySelector(".music-search input").select(); return 1`);
+  await h.key("Backspace");
+  await sleep(400);
+  await h.dm(`const s = document.querySelector(".source-filter"); s.value = "oga"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
+  h.check(await h.waitFor(`return [...document.querySelectorAll(".live-results .result-title")].map((t) => t.textContent).join("|") === "The Rowdy Tavern|Battle Theme A"`), "picking a live source with an empty search browses it");
+  await h.dm(`const s = document.querySelector(".source-filter"); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
 
   // ---- streaming fallback ----------------------------------------------------------------------------------
   await h.top(`window.__failStreams = true`);

@@ -39,8 +39,8 @@ Rust is installed in `~/.cargo`; the npm scripts add it to PATH themselves.
 
 ## Rules
 
-- **Secrets:** the Freesound API key lives only in the app settings on this computer (typed in
-  Music → ⚙). Never put it in code, tests, fixtures, the repo or a dungeon folder.
+- **Secrets:** the Freesound and Jamendo keys live only in the app settings on this computer
+  (typed in Music → ⚙). Never put them in code, tests, fixtures, the repo or a dungeon folder.
 - **Never `git add -A` / `git add .`.** The user play-tests `examples/sample-dungeon` in the
   app, which leaves uncommitted changes there (and `notes/.trash`, `Stats/`...). Stage explicit
   paths, and don't commit or revert their sample-dungeon edits unless asked.

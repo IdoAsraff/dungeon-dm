@@ -1,7 +1,7 @@
 /**
  * App-wide preferences (not tied to a dungeon), stored in the app settings on this
  * computer: sound effects, music volumes and transition, the global playlists, saved
- * ambiences and the Freesound key.
+ * ambiences and the Freesound and Jamendo keys.
  */
 import { create } from "zustand";
 import { backend, type AudioItem } from "./backend";
@@ -29,6 +29,8 @@ export interface Prefs {
   roleOverrides: RoleOverrides;
   /** Personal Freesound API key (typed in Music → ⚙). Never stored elsewhere. */
   freesoundKey: string;
+  /** Personal Jamendo client id (Music → ⚙). Never stored elsewhere. */
+  jamendoKey: string;
   /** The tracks of each dungeon opened on this computer, so "Remove unused downloads" keeps them. */
   dungeonTracks: Record<string, AudioItem[]>;
 }
@@ -44,6 +46,7 @@ export const DEFAULT_PREFS: Prefs = {
   ambienceLevels: {},
   roleOverrides: {},
   freesoundKey: "",
+  jamendoKey: "",
   dungeonTracks: {},
 };
 
@@ -82,6 +85,7 @@ export const usePrefs = create<PrefsState>()((set) => ({
         ambienceLevels: record(s.ambienceLevels, isLevel),
         roleOverrides: record(s.roleOverrides, isRole),
         freesoundKey: typeof s.freesoundKey === "string" ? s.freesoundKey : "",
+        jamendoKey: typeof s.jamendoKey === "string" ? s.jamendoKey : "",
         dungeonTracks: record(s.dungeonTracks, isItems),
         loaded: true,
       });

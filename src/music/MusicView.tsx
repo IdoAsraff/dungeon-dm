@@ -3,7 +3,7 @@
  * ambiences on the right, and at the bottom the ambience preview (while previewing) and
  * the now-playing bar.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePrefs, type Transition } from "../lib/prefs";
 import { useDoc } from "../store/doc";
@@ -35,6 +35,7 @@ import {
   loadCatalogs,
   openPlaylist,
   playPlaylist,
+  runSearch,
   saveAndAdopt,
   seekMusic,
   seekPreview,
@@ -572,10 +573,48 @@ function NowPlayingBar() {
 
 // ---- settings --------------------------------------------------------------------------------------
 
-function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const savedKey = usePrefs((s) => s.freesoundKey);
-  const [key, setKey] = useState(savedKey);
+/** A personal API key, kept only in this computer's settings. */
+function KeyField({ pref, name, help }: { pref: "freesoundKey" | "jamendoKey"; name: string; help: ReactNode }) {
+  const saved = usePrefs((s) => s[pref]);
+  const [key, setKey] = useState(saved);
   const [show, setShow] = useState(false);
+  const save = () => {
+    usePrefs.getState().update({ [pref]: key.trim() });
+    useUi.getState().showToast(key.trim() ? `${name} key saved.` : `${name} key removed.`);
+    void runSearch();
+  };
+  return (
+    <section>
+      <h3>{name} key</h3>
+      <p className="hint">{help}</p>
+      <div className="row">
+        <input
+          className="grow"
+          type={show ? "text" : "password"}
+          spellCheck={false}
+          placeholder={`${name} key`}
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && save()}
+        />
+        <button className="icon-btn" title={show ? "Hide" : "Show"} onClick={() => setShow(!show)}>
+          {show ? "🙈" : "👁"}
+        </button>
+        <button className="primary" disabled={key.trim() === saved} onClick={save}>
+          Save
+        </button>
+      </div>
+    </section>
+  );
+}
+
+const link = (url: string, text: string) => (
+  <a href="#" onClick={(e) => (e.preventDefault(), void openUrl(url))}>
+    {text}
+  </a>
+);
+
+function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [usage, setUsage] = useState<{ files: number; bytes: number } | null>(null);
   const catalogs = useMusic((s) => s.catalogs);
   const refreshUsage = () => void backend.audioUsage().then(setUsage).catch(() => setUsage(null));
@@ -595,40 +634,27 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     useUi.getState().showToast(removed.files ? `Removed ${removed.files} files (${fmtBytes(removed.bytes)}).` : "Nothing to remove.");
     refreshUsage();
   };
-  const saveKey = () => {
-    usePrefs.getState().update({ freesoundKey: key.trim() });
-    useUi.getState().showToast(key.trim() ? "Freesound key saved." : "Freesound key removed.");
-  };
   return (
     <Modal title="Music settings" onClose={onClose} size="medium">
       <div className="music-settings">
-        <section>
-          <h3>Freesound key</h3>
-          <p className="hint">
-            Free at{" "}
-            <a href="#" onClick={(e) => (e.preventDefault(), void openUrl("https://freesound.org/apiv2/apply/"))}>
-              freesound.org/apiv2/apply
-            </a>{" "}
-            (copy the <b>Client secret/Api key</b>). Stays on this computer.
-          </p>
-          <div className="row">
-            <input
-              className="grow"
-              type={show ? "text" : "password"}
-              spellCheck={false}
-              placeholder="Freesound API key"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && saveKey()}
-            />
-            <button className="icon-btn" title={show ? "Hide" : "Show"} onClick={() => setShow(!show)}>
-              {show ? "🙈" : "👁"}
-            </button>
-            <button className="primary" disabled={key.trim() === savedKey} onClick={saveKey}>
-              Save
-            </button>
-          </div>
-        </section>
+        <KeyField
+          pref="freesoundKey"
+          name="Freesound"
+          help={
+            <>
+              Free at {link("https://freesound.org/apiv2/apply/", "freesound.org/apiv2/apply")} (copy the <b>Client secret/Api key</b>). Stays on this computer.
+            </>
+          }
+        />
+        <KeyField
+          pref="jamendoKey"
+          name="Jamendo"
+          help={
+            <>
+              Free at {link("https://devportal.jamendo.com", "devportal.jamendo.com")} (create an app, copy its <b>Client ID</b>). Stays on this computer.
+            </>
+          }
+        />
         <section>
           <h3>Downloads</h3>
           <div className="row">
