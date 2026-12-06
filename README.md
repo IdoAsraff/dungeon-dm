@@ -280,7 +280,7 @@ open playlist in the middle, and **🌧 Ambiences** on the right.
   again shows both), and the **source menu** (*All sources*) limits them to one source.
   A filter or source with an empty box lists everything of it. Results are grouped by
   source. Tabletop Audio and Incompetech are downloaded once a day and searched on this
-  computer; the others are searched online.
+  computer; the others are searched online, 50 results at a time (**More** loads the next).
 - **Playing from search.** ▶ on music plays it straight from the internet. ▶ on an
   ambience **previews** it: a 🌧 Preview bar appears above the player bar (with a
   scrubber), the music keeps playing, it plays once, and only one preview plays at a

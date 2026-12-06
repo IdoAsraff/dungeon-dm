@@ -82,9 +82,18 @@ export class SourceError extends Error {}
 export type LiveId = "bbc" | "oga" | "freesound" | "jamendo";
 
 /** Sources searched online for every query (the catalogs are searched on this computer). */
-export const LIVE_SOURCES: Record<LiveId, { role: Role; key?: "freesoundKey" | "jamendoKey"; search: (q: string, key: string) => Promise<Track[]> }> = {
-  bbc: { role: "ambience", search: (q) => searchBbc(q) },
-  oga: { role: "music", search: (q) => searchOpenGameArt(q) },
+/** One page of a live source's results. */
+export interface LivePage {
+  tracks: Track[];
+  /** The source has more results (the "More" button). */
+  more: boolean;
+  /** The query the source really ran (BBC may use its own wording); later pages reuse it. */
+  query: string;
+}
+
+export const LIVE_SOURCES: Record<LiveId, { role: Role; key?: "freesoundKey" | "jamendoKey"; search: (q: string, key: string, page: number) => Promise<LivePage> }> = {
+  bbc: { role: "ambience", search: (q, _key, page) => searchBbc(q, page) },
+  oga: { role: "music", search: (q, _key, page) => searchOpenGameArt(q, page) },
   freesound: { role: "ambience", key: "freesoundKey", search: searchFreesound },
   jamendo: { role: "music", key: "jamendoKey", search: searchJamendo },
 };
@@ -98,56 +107,68 @@ async function get(url: string, init: RequestInit | undefined, name: string): Pr
   }
 }
 
-/** One page of Freesound results for `q` (sounds of 8 seconds or more). */
-export async function searchFreesound(q: string, key: string): Promise<Track[]> {
+const PAGE = 50;
+
+/** Freesound (needs the DM's key): sounds of 8 seconds or more. `page` counts from 0. */
+export async function searchFreesound(q: string, key: string, page = 0): Promise<LivePage> {
   const params = new URLSearchParams({
     query: q,
     fields: "id,name,tags,duration,previews,username,license,url,description",
     filter: "duration:[8 TO *]",
-    page_size: "40",
+    page_size: String(PAGE),
+    page: String(page + 1),
     token: key,
   });
   const res = await get(`https://freesound.org/apiv2/search/text/?${params}`, undefined, "Freesound");
   if (res.status === 401 || res.status === 403) throw new SourceError("Freesound didn't accept the key. Check it in ⚙.");
+  if (res.status === 404 && page > 0) return { tracks: [], more: false, query: q };
   if (!res.ok) throw new SourceError(`Freesound search failed (HTTP ${res.status}).`);
-  return fromFreesound(await res.json());
+  const data = await res.json();
+  return { tracks: fromFreesound(data), more: !!data?.next, query: q };
 }
 
 /** BBC words for what D&D players call things (its descriptions are British and literal). */
 const BBC_SYNONYMS: Record<string, string> = { tavern: "pub", inn: "pub", taverns: "pub", dungeon: "cave", forest: "woodland", campfire: "fire", battle: "battle crowd", market: "market crowd" };
 
-/** BBC Sound Effects (no key): 33,000 recordings, best for ambience. */
-export async function searchBbc(q: string): Promise<Track[]> {
-  const run = async (query: string) => {
+/**
+ * BBC Sound Effects (no key): 33,000 recordings, best for ambience. If nothing matches, the
+ * first page tries BBC wording ("tavern" -> "pub"); later pages reuse the query that worked.
+ */
+export async function searchBbc(q: string, page = 0): Promise<LivePage> {
+  const run = async (query: string): Promise<LivePage> => {
     const res = await get(
       "https://sound-effects-api.bbcrewind.co.uk/api/sfx/search",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ criteria: { from: 0, size: 40, query } }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ criteria: { from: page, size: PAGE, query } }) },
       "BBC Sound Effects",
-    );
+    ); // ("from" is a page number, not an offset)
     if (!res.ok) throw new SourceError(`BBC Sound Effects search failed (HTTP ${res.status}).`);
-    return fromBbc(await res.json());
+    const data = await res.json();
+    const total = typeof data?.total === "number" ? data.total : 0;
+    return { tracks: fromBbc(data), more: (page + 1) * PAGE < total, query };
   };
-  const tracks = await run(q);
-  if (tracks.length) return tracks;
+  const first = await run(q);
+  if (first.tracks.length || page > 0) return first;
   const alt = q
     .toLowerCase()
     .split(/\s+/)
     .map((w) => BBC_SYNONYMS[w] ?? w)
     .join(" ");
-  return alt !== q.toLowerCase() ? run(alt) : tracks;
+  return alt !== q.toLowerCase() ? run(alt) : first;
 }
 
-/** OpenGameArt's music (no key; read from its search page, most favorited first). */
-export async function searchOpenGameArt(q: string): Promise<Track[]> {
+/** OpenGameArt's music (no key; read from its search page, most favorited first; 24 a page). */
+export async function searchOpenGameArt(q: string, page = 0): Promise<LivePage> {
   const params = new URLSearchParams({ keys: q, "field_art_type_tid[]": "12", sort_by: "count", sort_order: "DESC" });
+  if (page > 0) params.set("page", String(page));
   const res = await get(`https://opengameart.org/art-search-advanced?${params}`, undefined, "OpenGameArt");
   if (!res.ok) throw new SourceError(`OpenGameArt search failed (HTTP ${res.status}).`);
-  return fromOpenGameArt(await res.text());
+  const html = await res.text();
+  return { tracks: fromOpenGameArt(html), more: /class="pager-next/.test(html), query: q };
 }
 
 /** Jamendo (needs the DM's free client id). */
-export async function searchJamendo(q: string, key: string): Promise<Track[]> {
-  const params = new URLSearchParams({ client_id: key, format: "json", limit: "40", include: "musicinfo", audioformat: "mp32" });
+export async function searchJamendo(q: string, key: string, page = 0): Promise<LivePage> {
+  const params = new URLSearchParams({ client_id: key, format: "json", limit: String(PAGE), offset: String(page * PAGE), include: "musicinfo", audioformat: "mp32", fullcount: "true" });
   if (q.trim()) params.set("search", q);
   else (params.set("fuzzytags", "fantasy+medieval+epic"), params.set("order", "popularity_total"));
   const res = await get(`https://api.jamendo.com/v3.0/tracks/?${params}`, undefined, "Jamendo");
@@ -155,5 +176,7 @@ export async function searchJamendo(q: string, key: string): Promise<Track[]> {
   const data = await res.json();
   const head = data?.headers;
   if (head?.status === "failed") throw new SourceError(head.code === 5 ? "Jamendo didn't accept the key. Check it in ⚙." : `Jamendo: ${head.error_message || "search failed"}`);
-  return fromJamendo(data);
+  const tracks = fromJamendo(data);
+  const full = typeof head?.results_fullcount === "number" ? head.results_fullcount : null;
+  return { tracks, more: full !== null ? (page + 1) * PAGE < full : tracks.length >= PAGE, query: q };
 }

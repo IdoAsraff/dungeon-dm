@@ -111,6 +111,13 @@ if (label === "dm") {
       const p = new URL(url).searchParams;
       if (p.get("client_id") !== "good-jamendo") return json({ headers: { status: "failed", code: 5, error_message: "Your credential is not authorized." }, results: [] });
       const q = (p.get("search") ?? "").toLowerCase();
+      if (q === "pub") {
+        // Many results, to page through (limit / offset / fullcount like the real API).
+        const n = 60;
+        const limit = Number(p.get("limit")), offset = Number(p.get("offset") ?? 0);
+        const page = Array.from({ length: Math.max(0, Math.min(limit, n - offset)) }, (_, i) => ({ id: String(1000 + offset + i), name: `Pub Song ${offset + i + 1}`, duration: 8, artist_name: "Bard", audio: AUDIO + "music-a.wav" }));
+        return json({ headers: { status: "success", results_fullcount: n }, results: page });
+      }
       const all = [{ id: "168", name: "Knightly Feast", duration: 8, artist_name: "Bard Collective", audio: AUDIO + "music-a.wav", shareurl: "https://jamendo.com/track/168", license_ccurl: "http://creativecommons.org/licenses/by/3.0/", musicinfo: { tags: { genres: ["medieval"], vartags: ["feast", "tavern"] } } }];
       return json({ headers: { status: "success" }, results: all.filter((t) => !q || t.musicinfo.tags.vartags.some((v) => q.includes(v)) || t.name.toLowerCase().includes(q)) });
     }

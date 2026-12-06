@@ -45,8 +45,14 @@ export interface LiveResults {
   status: LiveStatus;
   tracks: Track[];
   message: string | null;
+  /** More pages can be loaded (pages loaded so far: `page + 1`). */
+  more: boolean;
+  page: number;
+  /** The query the source ran (for the next pages). */
+  ran: string;
+  loadingMore: boolean;
 }
-const IDLE: LiveResults = { status: "idle", tracks: [], message: null };
+const IDLE: LiveResults = { status: "idle", tracks: [], message: null, more: false, page: 0, ran: "", loadingMore: false };
 const allIdle = (): Record<LiveId, LiveResults> => ({ bbc: IDLE, oga: IDLE, freesound: IDLE, jamendo: IDLE });
 
 interface MusicState {
@@ -516,7 +522,7 @@ export async function runSearch(query = get().query, filter = get().filter, sour
   const next = allIdle();
   for (const id of wanted) {
     const key = LIVE_SOURCES[id].key;
-    next[id] = key && !prefs[key].trim() ? { status: "nokey", tracks: [], message: null } : { status: "loading", tracks: get().live[id].tracks, message: null };
+    next[id] = key && !prefs[key].trim() ? { ...IDLE, status: "nokey" } : { ...IDLE, status: "loading", tracks: get().live[id].tracks };
   }
   patch({ live: next });
   await Promise.all(
@@ -526,15 +532,34 @@ export async function runSearch(query = get().query, filter = get().filter, sour
         const key = LIVE_SOURCES[id].key;
         let r: LiveResults;
         try {
-          const tracks = await LIVE_SOURCES[id].search(q, key ? prefs[key].trim() : "");
-          for (const t of tracks) seen.set(t.id, t);
-          r = { status: "ok", tracks, message: null };
+          const p = await LIVE_SOURCES[id].search(q, key ? prefs[key].trim() : "", 0);
+          for (const t of p.tracks) seen.set(t.id, t);
+          r = { ...IDLE, status: "ok", tracks: p.tracks, more: p.more, ran: p.query };
         } catch (e) {
-          r = { status: "error", tracks: [], message: e instanceof SourceError ? e.message : String(e) };
+          r = { ...IDLE, status: "error", message: e instanceof SourceError ? e.message : String(e) };
         }
         if (seq === searchSeq) patch({ live: { ...get().live, [id]: r } });
       }),
   );
+}
+
+/** "More": the next page of a live source's results, added below the ones shown. */
+export async function loadMore(id: LiveId) {
+  const cur = get().live[id];
+  if (cur.status !== "ok" || !cur.more || cur.loadingMore) return;
+  const seq = searchSeq;
+  const set = (r: Partial<LiveResults>) => seq === searchSeq && patch({ live: { ...get().live, [id]: { ...get().live[id], ...r } } });
+  set({ loadingMore: true });
+  const key = LIVE_SOURCES[id].key;
+  try {
+    const p = await LIVE_SOURCES[id].search(cur.ran, key ? usePrefs.getState()[key].trim() : "", cur.page + 1);
+    for (const t of p.tracks) seen.set(t.id, t);
+    const have = new Set(cur.tracks.map((t) => t.id));
+    set({ tracks: [...cur.tracks, ...p.tracks.filter((t) => !have.has(t.id))], more: p.more && p.tracks.length > 0, page: cur.page + 1, loadingMore: false });
+  } catch (e) {
+    set({ loadingMore: false });
+    toast(e instanceof SourceError ? e.message : `Couldn't load more: ${String(e)}`);
+  }
 }
 
 /** Picking a source in the menu (null: every source). */

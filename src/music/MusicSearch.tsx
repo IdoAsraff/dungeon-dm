@@ -10,7 +10,7 @@ import { SOURCES, type Role, type SourceId, type Track } from "./catalog";
 import { LIVE_IDS, LIVE_SOURCES, type LiveId } from "./sources";
 import { unsaveAmbience } from "./library";
 import { AddToPlaylist, Bars, Cover, DownloadBadge, RoleChip, fmtTime, sourceName, useRole } from "./parts";
-import { clearSearch, playTrack, previewAmbience, runSearch, saveAndAdopt, setSourceFilter, toggleFilter, togglePlay, useMusic } from "./store";
+import { clearSearch, loadMore, playTrack, previewAmbience, runSearch, saveAndAdopt, setSourceFilter, toggleFilter, togglePlay, useMusic } from "./store";
 
 /** "All sources" or one source (a source that needs a key says so). */
 function SourcePicker() {
@@ -212,6 +212,11 @@ function LiveResultsFor({ role }: { role: Role }) {
             {tracks.map((t) => (
               <ResultRow key={t.id} t={t} />
             ))}
+            {own && r.more && (
+              <button className="show-more" disabled={r.loadingMore} onClick={() => void loadMore(id)}>
+                {r.loadingMore ? "…" : "More"}
+              </button>
+            )}
           </div>
         );
       })}

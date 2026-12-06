@@ -27,6 +27,7 @@ import {
   audioEngine,
   clearAmbiences,
   flipRole,
+  loadMore,
   playPlaylist,
   playTrack,
   previewAmbience,
@@ -200,6 +201,25 @@ describe("music store", () => {
     expect(useMusic.getState().live.freesound.status).toBe("nokey");
     expect(useMusic.getState().live.bbc.status).toBe("ok");
     expect(useMusic.getState().center).toBe("search");
+  });
+
+  it("loads more pages of a live source", async () => {
+    const offsets: string[] = [];
+    usePrefs.setState({ jamendoKey: "k" });
+    (globalThis as { __musicFetch?: unknown }).__musicFetch = async (url: string) => {
+      const p = new URL(url).searchParams;
+      if (!url.startsWith("https://api.jamendo.com/")) return new Response(JSON.stringify({ results: [] }));
+      offsets.push(p.get("offset")!);
+      const offset = Number(p.get("offset"));
+      const results = Array.from({ length: Math.min(50, 70 - offset) }, (_, i) => ({ id: offset + i, name: `S${offset + i}`, audio: "https://x/a.mp3" }));
+      return new Response(JSON.stringify({ headers: { status: "success", results_fullcount: 70 }, results }));
+    };
+    await runSearch("pub", "music", "jamendo");
+    expect(useMusic.getState().live.jamendo).toMatchObject({ more: true, page: 0 });
+    await loadMore("jamendo");
+    expect(offsets).toEqual(["0", "50"]);
+    expect(useMusic.getState().live.jamendo.tracks).toHaveLength(70);
+    expect(useMusic.getState().live.jamendo.more).toBe(false);
   });
 
   it("filters by source; picking a live source browses it even without a query", async () => {

@@ -212,6 +212,13 @@ await run(async (h) => {
   await h.key("Escape");
   await search("feast");
   h.check(await h.waitFor(`return [...document.querySelectorAll(".live-results .result-title")].some((t) => t.textContent.includes("Knightly Feast"))`), "with a key, Jamendo results appear under Music");
+  await search("pub");
+  await h.waitFor(`return [...document.querySelectorAll(".live-results .result-title")].filter((t) => t.textContent.startsWith("Pub Song")).length === 50`);
+  await h.click(".live-results .show-more", "More");
+  h.check(
+    await h.waitFor(`return [...document.querySelectorAll(".live-results .result-title")].filter((t) => t.textContent.startsWith("Pub Song")).length === 60 && ![...document.querySelectorAll(".live-results .show-more")].some((b) => b.textContent === "More" && b.closest(".live-results").textContent.includes("Pub Song"))`),
+    "More loads the next page of a live source (50 → 60, then no more)",
+  );
   await search("rain");
   await h.dm(`const s = document.querySelector(".source-filter"); s.value = "bbc"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
   await h.waitFor(`return (${JSON.stringify("")} , [...document.querySelectorAll(".live-results h4")].some((h) => h.textContent.startsWith("BBC")))`);
