@@ -17,8 +17,6 @@ npx vitest run src/lib/serialize.test.ts   # one file
 - Music: `useFakeAudio(factory, clock)` from `src/music/store.ts` swaps the `<audio>` elements
   for fakes (see the `FakeAudio` class in `store.test.ts` / `engine.test.ts`); sources can be
   faked with `globalThis.__musicFetch`.
-- `src/lib/examples.test.ts` checks the **committed** `examples/sample-dungeon` still parses.
-  It reads it from git HEAD on purpose, so the user's uncommitted play-test edits don't matter.
 
 ## 2. Backend tests (cargo)
 
