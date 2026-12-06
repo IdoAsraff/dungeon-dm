@@ -128,6 +128,10 @@ describe("catalogs", () => {
       role: "ambience",
     });
     expect(parseRef({ id: "x", source: "spotify", url: "https://x" })).toBeNull();
+    // The DM's own files have a placeholder URL; other sources must be https.
+    expect(parseRef({ id: "local:Liberi Fatali~14", source: "local", url: "local://audio.mp3", title: "Liberi Fatali" })?.source).toBe("local");
+    expect(parseRef({ id: "tta:1", source: "tta", url: "local://audio.mp3" })).toBeNull();
+    expect(parseRef({ id: "x", source: "local", url: "https://x/a.mp3" })).toBeNull();
     expect(parseRef({ id: "x", source: "tta", url: "file:///etc" })).toBeNull();
     expect(parseRef("nope")).toBeNull();
   });

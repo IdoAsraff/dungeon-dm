@@ -239,6 +239,41 @@ await run(async (h) => {
   h.check(await h.waitFor(`return [...document.querySelectorAll(".live-results .result-title")].map((t) => t.textContent).join("|") === "The Rowdy Tavern|Battle Theme A"`), "picking a live source with an empty search browses it");
   await h.dm(`const s = document.querySelector(".source-filter"); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
 
+  // ---- your own files -------------------------------------------------------------------------------------
+  await h.top(`window.__pickFiles = ["/Users/dm/Music/Liberi_Fatali.mp3", "/Users/dm/Music/Boss Theme 2.wav", "/Users/dm/notes.txt"]`);
+  await h.click(".music-search .add-files");
+  h.check(await h.waitFor(`return /2 files.*My files|wasn't added/.test(document.querySelector(".toast")?.textContent ?? "")`), "📁＋ adds the picked audio files (and says what it skipped)");
+  await h.dm(`const s = document.querySelector(".source-filter"); s.value = "local"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
+  await h.click(".music-search input");
+  await h.dm(`document.querySelector(".music-search input").select(); return 1`);
+  await h.key("Backspace");
+  await sleep(400);
+  h.check(
+    await h.waitFor(`return [...document.querySelectorAll(".result-title")].map((t) => t.textContent).sort().join("|") === "Boss Theme 2|Liberi Fatali"`),
+    "the source menu's My files lists them (titles from the file names)",
+  );
+  await h.dm(`const s = document.querySelector(".source-filter"); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); return 1`);
+  await search("liberi");
+  h.check(await h.waitFor(`return [...document.querySelectorAll(".result-title")].some((t) => t.textContent.includes("Liberi Fatali"))`), "they are found by search");
+  await clickRow("Liberi Fatali", ".result-play");
+  h.check(await h.waitFor(`${M} const n = m.useMusic.getState().now; return n?.ref.source === "local" && !n.streaming && m.useMusic.getState().playing`), "▶ plays the file from this computer");
+  await clickRow("Liberi Fatali", ".track-add .tb-btn");
+  await h.click(".dropdown-panel .menu-item", "Goblin Fight");
+  const pl = await waitTop(`const p = JSON.parse(window.__fs.dungeon["dungeon.json"]).musicPlaylists[0]; return p.tracks.find((t) => t.source === "local")`);
+  h.check(pl?.id === "local:Liberi_Fatali~128044" && pl.url === "local://audio.mp3", "it can go in a playlist; the dungeon only stores its name and id, not the audio");
+  // Another computer: the file isn't there.
+  await h.dm(`const d = await import("/src/music/downloads.ts"); const c = { ...d.useDownloads.getState().cached }; delete c["local:Liberi_Fatali~128044"]; d.useDownloads.setState({ cached: c }); return 1`);
+  await h.click(".music-sidebar .music-row", "Goblin Fight");
+  h.check(await h.waitFor(`const r = [...document.querySelectorAll(".track-row")].find((r) => r.textContent.includes("Liberi Fatali")); return r?.classList.contains("missing") && r.querySelector(".dl-badge")?.textContent === "📁"`), "without the file, the playlist shows it missing with 📁 to add it again");
+  await h.top(`window.__pickFiles = ["/Volumes/Other/Liberi_Fatali.mp3"]`);
+  await h.dm(`[...document.querySelectorAll(".track-row")].find((r) => r.textContent.includes("Liberi Fatali")).querySelector(".dl-badge").click(); return 1`);
+  h.check(await h.waitFor(`const r = [...document.querySelectorAll(".track-row")].find((r) => r.textContent.includes("Liberi Fatali")); return r && !r.classList.contains("missing")`), "adding the same file again (same name and size) makes it play again");
+  await search("boss theme");
+  await clickRow("Boss Theme 2", ".danger-hover");
+  await h.click(".modal-footer button.danger", "Remove");
+  h.check(await h.waitFor(`return ![...document.querySelectorAll(".result-title")].some((t) => t.textContent.includes("Boss Theme 2"))`), "🗑 removes a file from My files");
+  await h.shot("music-local", DM_CLIP);
+
   // ---- streaming fallback ----------------------------------------------------------------------------------
   await h.top(`window.__failStreams = true`);
   await search("fog");

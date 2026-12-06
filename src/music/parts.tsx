@@ -7,7 +7,7 @@ import { Dropdown } from "../components/ui";
 import type { TrackRef } from "./catalog";
 import { SOURCES } from "./catalog";
 import { fraction, download, useDownloads } from "./downloads";
-import { addToPlaylist, createPlaylist } from "./library";
+import { addLocalFiles, addToPlaylist, createPlaylist } from "./library";
 import { roleOf, type MusicPlaylist, type PlaylistKey, type Scope } from "./playlists";
 import { flipRole, useMusic } from "./store";
 
@@ -71,6 +71,19 @@ export function DownloadBadge({ t }: { t: TrackRef }) {
       </span>
     );
   }
+  if (t.source === "local")
+    return (
+      <button
+        className="dl-badge"
+        title="Your own file, not on this computer. Click to add it again (pick the same file)."
+        onClick={(e) => {
+          e.stopPropagation();
+          void addLocalFiles();
+        }}
+      >
+        📁
+      </button>
+    );
   return (
     <button
       className={`dl-badge ${failed ? "failed" : ""}`}

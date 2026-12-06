@@ -74,6 +74,11 @@ export const backend = {
   audioUsage: () => invoke<{ files: number; bytes: number }>("audio_usage"),
   /** Deletes every downloaded file except these tracks'. */
   audioPrune: (keep: AudioItem[]) => invoke<{ files: number; bytes: number }>("audio_prune", { keep }),
+  /** Copies the DM's own audio files into the audio folder (not into any dungeon). */
+  audioImport: (paths: string[]) =>
+    invoke<{ added: { id: string; url: string; name: string; path: string; size: number }[]; errors: string[] }>("audio_import", { paths }),
+  /** Deletes these tracks' files from the audio folder. */
+  audioRemove: (items: AudioItem[]) => invoke<void>("audio_remove", { items }),
   /** Opens a Spotify link in the Spotify app, or the browser without it. */
   openSpotifyLink: (uri: string, url: string) => invoke<void>("open_spotify_link", { uri, url }),
 };

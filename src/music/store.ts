@@ -8,7 +8,7 @@ import { usePrefs } from "../lib/prefs";
 import { useUi } from "../store/ui";
 import { useDoc } from "../store/doc";
 import { fileUrl } from "../lib/backend";
-import { searchTracks, type SourceId, type Track, type TrackRef } from "./catalog";
+import { localTrack, searchTracks, type SourceId, type Track, type TrackRef } from "./catalog";
 import { AudioEngine, MAX_AMBIENCES, type AudioLike, type Level } from "./engine";
 import { download, isCached, isPending, localSrc, startDownloadProgress, whenDownloaded } from "./downloads";
 import { getPlaylist, downloadPlaylist, registerDungeonTracks, saveAmbience, setRole, trackRole, roleOverrides, knownRef } from "./library";
@@ -196,6 +196,7 @@ export function playPlaylist(key: PlaylistKey, opts: { startId?: string; shuffle
   if (first === null) {
     if (start && isPending(start.id)) return toast(`“${start.title}” is still downloading.`);
     if (tracks.some((t) => isPending(t.id))) return toast(`${p.name} is still downloading. It can play as soon as one track is ready.`);
+    if (tracks.every((t) => t.source === "local")) return toast(`${p.name} has your own files, which aren't on this computer. Add them again with 📁＋.`);
     downloadPlaylist(key);
     return toast(`Downloading ${p.name}… It can play as soon as one track is ready.`);
   }
@@ -491,8 +492,9 @@ const catalog: Record<CatalogId, Track[]> = { tta: [], incompetech: [] };
 /** Freesound results seen this session (links in notes can point at them). */
 const seen = new Map<string, Track>();
 
+/** Everything searched on this computer: the DM's own files, then the two catalogs. */
 export function catalogTracks(): Track[] {
-  return [...catalog.tta, ...catalog.incompetech];
+  return [...usePrefs.getState().localTracks.map(localTrack), ...catalog.tta, ...catalog.incompetech];
 }
 
 /** Any track by id: in a playlist or saved, a catalog, or a Freesound result seen. */
@@ -615,6 +617,8 @@ export function startMusic(): () => void {
     }
   });
   const unsubPrefs = usePrefs.subscribe((s, p) => {
+    // Files added or removed: search results include them.
+    if (s.localTracks !== p.localTracks && get().center === "search") void runSearch();
     if (s.loaded && !p.loaded) {
       audioEngine().musicVolume = s.musicVolume;
       audioEngine().ambienceVolume = s.ambienceVolume;

@@ -8,7 +8,8 @@ import { usePrefs } from "../lib/prefs";
 import { roleOf } from "./playlists";
 import { SOURCES, type Role, type SourceId, type Track } from "./catalog";
 import { LIVE_IDS, LIVE_SOURCES, type LiveId } from "./sources";
-import { unsaveAmbience } from "./library";
+import { addLocalFiles, removeLocalFile, unsaveAmbience } from "./library";
+import { confirmAsync } from "../components/ui";
 import { AddToPlaylist, Bars, Cover, DownloadBadge, RoleChip, fmtTime, sourceName, useRole } from "./parts";
 import { clearSearch, loadMore, playTrack, previewAmbience, runSearch, saveAndAdopt, setSourceFilter, toggleFilter, togglePlay, useMusic } from "./store";
 
@@ -94,11 +95,24 @@ export function SearchBar({ onSettings }: { onSettings: () => void }) {
         </span>
       )}
       <span className="grow" />
+      <button className="icon-btn add-files" title="Add your own audio files (MP3, M4A, WAV, FLAC…). They stay on this computer." onClick={() => void addLocalFiles()}>
+        📁＋
+      </button>
       <button className="icon-btn" title="Sources, Freesound key, downloads and credits" onClick={onSettings}>
         ⚙
       </button>
     </div>
   );
+}
+
+async function removeLocal(t: Track) {
+  const ok = await confirmAsync(
+    <>
+      Remove <b dir="auto">{t.title}</b> from 📁 My files on this computer?
+    </>,
+    { confirmLabel: "Remove", danger: true },
+  );
+  if (ok) await removeLocalFile(t);
 }
 
 function ResultRow({ t }: { t: Track }) {
@@ -149,6 +163,11 @@ function ResultRow({ t }: { t: Track }) {
           ))}
         {saved && <DownloadBadge t={t} />}
         <AddToPlaylist t={t} />
+        {t.source === "local" && (
+          <button className="icon-btn danger-hover" title="Remove this file from this computer (playlists keep it, shown as missing)" onClick={() => void removeLocal(t)}>
+            🗑
+          </button>
+        )}
         {t.page && (
           <button className="icon-btn" title={`Open on ${sourceName(t)} (license: ${t.license})`} onClick={() => void openUrl(t.page!)}>
             ↗
@@ -237,7 +256,8 @@ export function SearchResults() {
   const what = query.trim() ? `for “${query.trim()}”` : "";
   // "No music…" only when nothing at all came back for that role.
   const liveHas = (role: Role) => LIVE_IDS.some((id) => live[id].status === "loading" || live[id].tracks.some((t) => roleOf(t, overrides) === role));
-  const catalogSource = !source || source === "tta" || source === "incompetech";
+  const catalogSource = !source || source === "tta" || source === "incompetech" || source === "local";
+  const noFiles = source === "local" && !results.length;
   // A section with nothing to show at all (e.g. ♪ Music when only BBC is picked) is left out.
   const liveShows = (role: Role) =>
     LIVE_IDS.some((id) => live[id].status !== "idle" && (LIVE_SOURCES[id].role === role || live[id].tracks.some((t) => roleOf(t, overrides) === role)));
@@ -250,12 +270,17 @@ export function SearchResults() {
           ← Back
         </button>
       )}
-      {showMusic && (
+      {noFiles && (
+        <p className="hint">
+          No files yet: <button className="link-btn" onClick={() => void addLocalFiles()}>📁＋ add your own audio files</button> (they stay on this computer).
+        </p>
+      )}
+      {!noFiles && showMusic && (
         <ResultSection title="♪ Music" tracks={music} empty={catalogSource && !liveHas("music") ? `No music ${what}.` : null}>
           <LiveResultsFor role="music" />
         </ResultSection>
       )}
-      {showAmbience && (
+      {!noFiles && showAmbience && (
         <ResultSection title="🌧 Ambience" tracks={ambience} empty={catalogSource && !liveHas("ambience") ? `No ambiences ${what}.` : null}>
           <LiveResultsFor role="ambience" />
         </ResultSection>

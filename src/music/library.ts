@@ -7,9 +7,10 @@ import { usePrefs } from "../lib/prefs";
 import { useDoc } from "../store/doc";
 import { useUi } from "../store/ui";
 import { newId } from "../lib/ids";
-import type { AudioItem } from "../lib/backend";
 import { toRef, type Role, type TrackRef } from "./catalog";
-import { checkCached, download } from "./downloads";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { backend, type AudioItem } from "../lib/backend";
+import { checkCached, download, forgetCached, localSrc, markCached, useDownloads } from "./downloads";
 import { ambiencesOf, movedTrack, roleOf, withoutTrack, withTrack, type MusicPlaylist, type PlaylistKey, type Scope } from "./playlists";
 
 const EMPTY: MusicPlaylist[] = [];
@@ -159,12 +160,66 @@ export function knownRef(id: string): TrackRef | null {
       const t = p.tracks.find((x) => x.id === id);
       if (t) return t;
     }
-  return usePrefs.getState().savedAmbiences.find((a) => a.id === id) ?? null;
+  return usePrefs.getState().savedAmbiences.find((a) => a.id === id) ?? usePrefs.getState().localTracks.find((a) => a.id === id) ?? null;
 }
 
 /** Which playlists (both lists) contain a track. */
 export function playlistsWith(id: string): MusicPlaylist[] {
   return [...playlistsIn("dungeon"), ...playlistsIn("global")].filter((p) => p.tracks.some((t) => t.id === id));
+}
+
+// ---- the DM's own files ------------------------------------------------------------------------
+
+const AUDIO_EXTENSIONS = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus"];
+
+/** "Liberi_Fatali-01" -> "Liberi Fatali 01" */
+export const titleFromFileName = (name: string) => name.replace(/[_]+/g, " ").replace(/\s+/g, " ").trim() || "Audio";
+
+/**
+ * 📁＋: picks audio files and adds them (copied into the app's audio folder, never into a
+ * dungeon). Returns the tracks added. Adding a file that is already there (or that a
+ * playlist from another computer lists) just makes it available again.
+ */
+export async function addLocalFiles(): Promise<TrackRef[]> {
+  const picked = await openDialog({ multiple: true, title: "Add audio files", filters: [{ name: "Audio", extensions: AUDIO_EXTENSIONS }] });
+  const paths = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+  if (!paths.length) return [];
+  const { added, errors } = await backend.audioImport(paths);
+  const refs: TrackRef[] = added.map((a) => {
+    const known = knownRef(a.id);
+    return known ?? { id: a.id, source: "local", title: titleFromFileName(a.name), artist: "", url: a.url, durationMs: null, image: null, role: "music" };
+  });
+  const list = usePrefs.getState().localTracks;
+  const fresh = refs.filter((r) => !list.some((x) => x.id === r.id));
+  if (fresh.length) usePrefs.getState().update({ localTracks: [...list, ...fresh] });
+  markCached(Object.fromEntries(added.map((a) => [a.id, { path: a.path, size: a.size }])));
+  for (const r of fresh) measureDuration(r);
+  const ui = useUi.getState();
+  if (errors.length) ui.showToast(`${errors.length} ${errors.length === 1 ? "file wasn't" : "files weren't"} added: ${errors[0]}`);
+  else ui.showToast(added.length === 1 ? `Added “${refs[0].title}” to 📁 My files` : `Added ${added.length} files to 📁 My files`);
+  return refs;
+}
+
+/** Reads a new file's length (the files have no catalog to say it). */
+function measureDuration(ref: TrackRef) {
+  const src = localSrc(ref.id);
+  if (!src || typeof Audio === "undefined") return;
+  const a = new Audio();
+  a.preload = "metadata";
+  a.addEventListener("loadedmetadata", () => {
+    if (!Number.isFinite(a.duration) || a.duration <= 0) return;
+    const ms = Math.round(a.duration * 1000);
+    usePrefs.getState().update({ localTracks: usePrefs.getState().localTracks.map((t) => (t.id === ref.id ? { ...t, durationMs: ms } : t)) });
+    a.src = "";
+  });
+  a.src = src;
+}
+
+/** Removes one of the DM's files from this computer (playlists keep it, shown as missing). */
+export async function removeLocalFile(ref: TrackRef) {
+  usePrefs.getState().update({ localTracks: usePrefs.getState().localTracks.filter((t) => t.id !== ref.id) });
+  await backend.audioRemove([{ id: ref.id, url: ref.url }]);
+  forgetCached(new Set(Object.keys(useDownloads.getState().cached).filter((id) => id !== ref.id)));
 }
 
 // ---- what this computer must keep ------------------------------------------------------------
@@ -178,7 +233,7 @@ const items = (refs: TrackRef[]): AudioItem[] => refs.map((r) => ({ id: r.id, ur
 export function registerDungeonTracks() {
   const dir = useUi.getState().dungeonDir;
   const tracks = playlistsIn("dungeon").flatMap((p) => p.tracks);
-  void checkCached([...tracks, ...playlistsIn("global").flatMap((p) => p.tracks), ...usePrefs.getState().savedAmbiences]);
+  void checkCached([...tracks, ...playlistsIn("global").flatMap((p) => p.tracks), ...usePrefs.getState().savedAmbiences, ...usePrefs.getState().localTracks]);
   if (!dir) return;
   const now = items(tracks);
   const before = usePrefs.getState().dungeonTracks[dir] ?? [];
@@ -192,6 +247,7 @@ export function tracksToKeep(): AudioItem[] {
   return [
     ...items(prefs.globalPlaylists.flatMap((p) => p.tracks)),
     ...items(prefs.savedAmbiences),
+    ...items(prefs.localTracks),
     ...items(playlistsIn("dungeon").flatMap((p) => p.tracks)),
     ...Object.values(prefs.dungeonTracks).flat(),
   ];

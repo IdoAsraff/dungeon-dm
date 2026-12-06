@@ -57,7 +57,8 @@ export function download(refs: TrackRef[]) {
   const failed = { ...get().failed };
   let added = false;
   for (const r of refs) {
-    if (get().cached[r.id] || r.id in pending) continue;
+    // The DM's own files can't be downloaded: they are added again with 📁＋.
+    if (get().cached[r.id] || r.id in pending || r.source === "local") continue;
     pending[r.id] = null;
     delete failed[r.id];
     queue.push(r);
@@ -72,6 +73,7 @@ export function download(refs: TrackRef[]) {
 export function whenDownloaded(ref: TrackRef): Promise<CachedAudio> {
   const c = get().cached[ref.id];
   if (c) return Promise.resolve(c);
+  if (ref.source === "local") return Promise.reject(new Error("this file isn't on this computer (add it with 📁＋)"));
   return new Promise((resolve, reject) => {
     waiters.set(ref.id, [...(waiters.get(ref.id) ?? []), { resolve, reject }]);
     download([ref]);
@@ -99,6 +101,13 @@ async function run(ref: TrackRef) {
     running--;
     pump();
   }
+}
+
+/** Records files that are on this computer now (e.g. the DM's own files just added). */
+export function markCached(files: Record<string, CachedAudio>) {
+  const failed = { ...get().failed };
+  for (const id of Object.keys(files)) delete failed[id];
+  useDownloads.setState({ cached: { ...get().cached, ...files }, failed });
 }
 
 /** Forgets files that were deleted (Remove unused downloads). */

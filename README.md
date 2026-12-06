@@ -281,6 +281,13 @@ open playlist in the middle, and **🌧 Ambiences** on the right.
   A filter or source with an empty box lists everything of it. Results are grouped by
   source. Tabletop Audio and Incompetech are downloaded once a day and searched on this
   computer; the others are searched online, 50 results at a time (**More** loads the next).
+- **📁 Your own files.** **📁＋** (next to ⚙) adds audio files from your computer (MP3,
+  M4A, AAC, WAV, FLAC, OGG; several at once), e.g. soundtracks you bought. They are copied
+  into the app's own folder (never into the dungeon) and then work like any other track:
+  search finds them by file name, the source menu's **My files** lists them, ▶ plays them,
+  and they go in playlists, can be ambiences and can be linked from notes. 🗑 on a result
+  removes one from this computer. **On another computer** they aren't there: a playlist
+  shows them with 📁; click it and pick the same file (same name and size) to add it again.
 - **Playing from search.** ▶ on music plays it straight from the internet. ▶ on an
   ambience **previews** it: a 🌧 Preview bar appears above the player bar (with a
   scrubber), the music keeps playing, it plays once, and only one preview plays at a

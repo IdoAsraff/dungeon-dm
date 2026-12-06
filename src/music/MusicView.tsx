@@ -679,7 +679,9 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <section>
           <h3>Credits</h3>
           <ul className="credits">
-            {Object.values(SOURCES).map((s) => (
+            {Object.values(SOURCES)
+              .filter((s) => s.credit)
+              .map((s) => (
               <li key={s.name}>
                 {s.credit}{" "}
                 <a href="#" onClick={(e) => (e.preventDefault(), void openUrl(s.site))}>

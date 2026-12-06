@@ -555,6 +555,71 @@ fn audio_prune(app: AppHandle, keep: Vec<AudioItem>) -> Result<AudioUsage, Strin
     Ok(prune_audio(&audio_dir(&app)?, &keep))
 }
 
+const LOCAL_AUDIO_EXTENSIONS: [&str; 7] = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus"];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportedAudio {
+    id: String,
+    /// `local://audio.<ext>`: only the extension matters (it names the copy).
+    url: String,
+    name: String,
+    path: String,
+    size: u64,
+}
+
+/// Copies a local audio file into the audio folder. Its id comes from its name and size,
+/// so the same file added on another computer gets the same id (playlists find it again).
+fn import_local_audio(dir: &Path, source: &Path) -> Result<ImportedAudio, String> {
+    let ext = source
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .filter(|e| LOCAL_AUDIO_EXTENSIONS.contains(&e.as_str()))
+        .ok_or_else(|| format!("{} is not an audio file this app can play", source.display()))?;
+    let meta = fs::metadata(source).map_err(|e| format!("cannot read {}: {e}", source.display()))?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Err(format!("{} is empty or not a file", source.display()));
+    }
+    let name = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Audio".into());
+    let id = format!("local:{}~{}", name, meta.len());
+    let url = format!("local://audio.{ext}");
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let target = dir.join(audio_file_name(&id, &url));
+    if !target.is_file() {
+        let part = target.with_extension(format!("{ext}.part"));
+        fs::copy(source, &part).map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
+        fs::rename(&part, &target).map_err(|e| e.to_string())?;
+    }
+    Ok(ImportedAudio { id, url, name, path: target.to_string_lossy().into_owned(), size: meta.len() })
+}
+
+/// Adds the DM's own audio files (copies them into the audio folder). Files that can't be
+/// added are skipped and reported in `errors`.
+#[tauri::command]
+fn audio_import(app: AppHandle, paths: Vec<String>) -> Result<serde_json::Value, String> {
+    let dir = audio_dir(&app)?;
+    let mut added = Vec::new();
+    let mut errors = Vec::new();
+    for p in &paths {
+        match import_local_audio(&dir, Path::new(p)) {
+            Ok(a) => added.push(a),
+            Err(e) => errors.push(e),
+        }
+    }
+    Ok(serde_json::json!({ "added": added, "errors": errors }))
+}
+
+/// Deletes these tracks' downloaded (or added) files.
+#[tauri::command]
+fn audio_remove(app: AppHandle, items: Vec<AudioItem>) -> Result<(), String> {
+    let dir = audio_dir(&app)?;
+    for i in &items {
+        let _ = fs::remove_file(dir.join(audio_file_name(&i.id, &i.url)));
+    }
+    Ok(())
+}
+
 /// Opens a Spotify link in the Spotify app if it is installed, else in the browser.
 #[tauri::command]
 fn open_spotify_link(app: AppHandle, uri: String, url: String) -> Result<(), String> {
@@ -843,6 +908,8 @@ pub fn run() {
             audio_probe,
             audio_usage,
             audio_prune,
+            audio_import,
+            audio_remove,
             open_spotify_link,
             get_settings,
             update_settings,
@@ -993,6 +1060,23 @@ mod tests {
         assert!(audio_file_name("freesound:1", "https://cdn.freesound.org/previews/0/1-hq.ogg?x=1").ends_with(".ogg"));
         assert!(audio_file_name("x:../../etc", "https://x/stream").ends_with(".mp3"));
         assert!(!audio_file_name("x:../../etc", "https://x/a.mp3").contains('/'));
+    }
+
+    #[test]
+    fn imports_local_audio_with_a_stable_id() {
+        let src = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = src.path().join("Liberi Fatali.MP3");
+        fs::write(&file, b"ID3 fake audio").unwrap();
+        let a = import_local_audio(dir.path(), &file).unwrap();
+        assert_eq!(a.id, "local:Liberi Fatali~14");
+        assert_eq!(a.url, "local://audio.mp3");
+        assert!(cached_file(dir.path(), &AudioItem { id: a.id.clone(), url: a.url.clone() }).is_some());
+        // The same file again (or on another computer) gets the same id.
+        assert_eq!(import_local_audio(dir.path(), &file).unwrap().id, a.id);
+        fs::write(src.path().join("notes.txt"), b"x").unwrap();
+        assert!(import_local_audio(dir.path(), &src.path().join("notes.txt")).is_err());
+        assert_eq!(audio_usage_in(dir.path()).files, 1);
     }
 
     #[test]

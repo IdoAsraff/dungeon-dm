@@ -227,6 +227,11 @@ With app state:
   (`audio_download` emits `audio:progress`). Downloaded files play through the asset protocol
   (`fileUrl`); the audio folder is allowed at startup. Nothing deletes files except
   `audio_prune` ("Remove unused downloads", keeping `tracksToKeep()`).
+- **The DM's own files** are the `local` source: `addLocalFiles` (library.ts) picks files and
+  `audio_import` copies them into the audio folder; the list is `usePrefs.localTracks` (per
+  computer) and is searched with the catalogs. Their id is `local:<file name>~<size>`, so the
+  same file added on another computer matches the dungeon's playlists; their `url` is a
+  `local://audio.<ext>` placeholder (they can't be downloaded; `download()` skips them).
 - `library.ts`: playlists (this dungeon's via `useDoc.setMusicPlaylists`, undoable; global
   ones in prefs), saved ambiences, role overrides. Adding a track queues its download; adding
   an ambience to a playlist also saves it.

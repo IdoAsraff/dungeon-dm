@@ -198,6 +198,29 @@ mockIPC(async (cmd, args: any) => {
       }
       return (top.__audioCache[args.id] = { path: audioUrlFor(args.url), size: total });
     }
+    case "plugin:dialog|open":
+      // The file picker: drivers set the paths it "picks".
+      return top.__pickFiles ?? null;
+    case "audio_import": {
+      const added = [];
+      const errors = [];
+      for (const p of args.paths as string[]) {
+        const file = p.split("/").pop()!;
+        const m = /^(.*)\.(mp3|wav|m4a|flac|ogg)$/i.exec(file);
+        if (!m) {
+          errors.push(`${file} is not an audio file this app can play`);
+          continue;
+        }
+        const size = 128044;
+        const a = { id: `local:${m[1]}~${size}`, url: `local://audio.${m[2].toLowerCase()}`, name: m[1], path: `${DIR}/audio/music-c.wav`, size };
+        top.__audioCache[a.id] = { path: a.path, size };
+        added.push(a);
+      }
+      return { added, errors };
+    }
+    case "audio_remove":
+      for (const i of args.items) delete top.__audioCache[i.id];
+      return null;
     case "audio_probe":
       return args.urls.map(() => 1_500_000);
     case "audio_usage": {

@@ -31,6 +31,8 @@ export interface Prefs {
   freesoundKey: string;
   /** Personal Jamendo client id (Music → ⚙). Never stored elsewhere. */
   jamendoKey: string;
+  /** The DM's own audio files added on this computer (📁 My files). */
+  localTracks: TrackRef[];
   /** The tracks of each dungeon opened on this computer, so "Remove unused downloads" keeps them. */
   dungeonTracks: Record<string, AudioItem[]>;
 }
@@ -47,6 +49,7 @@ export const DEFAULT_PREFS: Prefs = {
   roleOverrides: {},
   freesoundKey: "",
   jamendoKey: "",
+  localTracks: [],
   dungeonTracks: {},
 };
 
@@ -86,6 +89,7 @@ export const usePrefs = create<PrefsState>()((set) => ({
         roleOverrides: record(s.roleOverrides, isRole),
         freesoundKey: typeof s.freesoundKey === "string" ? s.freesoundKey : "",
         jamendoKey: typeof s.jamendoKey === "string" ? s.jamendoKey : "",
+        localTracks: parseRefs(s.localTracks),
         dungeonTracks: record(s.dungeonTracks, isItems),
         loaded: true,
       });

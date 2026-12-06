@@ -4,7 +4,7 @@
  * shape, converting each source's data to it, and searching them. Pure functions.
  */
 
-export type SourceId = "tta" | "incompetech" | "bbc" | "oga" | "freesound" | "jamendo";
+export type SourceId = "tta" | "incompetech" | "bbc" | "oga" | "freesound" | "jamendo" | "local";
 export type Role = "music" | "ambience";
 
 /** A track as saved in playlists and the saved-ambience list. */
@@ -56,6 +56,11 @@ export const SOURCES: Record<SourceId, { name: string; site: string; credit: str
     name: "Freesound",
     site: "https://freesound.org",
     credit: "Sounds from Freesound (freesound.org) by their authors, each under its own Creative Commons license.",
+  },
+  local: {
+    name: "My files",
+    site: "",
+    credit: "",
   },
   jamendo: {
     name: "Jamendo",
@@ -273,6 +278,11 @@ export function fromJamendo(data: unknown): Track[] {
   return out;
 }
 
+/** One of the DM's own files (added with 📁＋) as a searchable track. */
+export function localTrack(ref: TrackRef): Track {
+  return { ...ref, tags: [], description: "", page: null, license: "your file" };
+}
+
 export function toRef(t: TrackRef): TrackRef {
   return { id: t.id, source: t.source, title: t.title, artist: t.artist, url: t.url, durationMs: t.durationMs, image: t.image, role: t.role };
 }
@@ -284,7 +294,9 @@ export function parseRef(v: unknown): TrackRef | null {
   const id = str(o.id);
   const url = str(o.url);
   const source = str(o.source) as SourceId;
-  if (!id || !url.startsWith("https://") || !(source in SOURCES)) return null;
+  // The DM's own files have no download URL (`local://audio.<ext>`): they are added per computer.
+  const urlOk = source === "local" ? url.startsWith("local://") && id.startsWith("local:") : url.startsWith("https://");
+  if (!id || !urlOk || !(source in SOURCES)) return null;
   return {
     id,
     source,
